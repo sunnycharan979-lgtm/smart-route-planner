@@ -1,0 +1,66 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Route Planner</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Leaflet Map CSS -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+</head>
+
+<body>
+
+    <header>
+        <h1>Smart Route Planner</h1>
+        <p>Plan your journey smarter.</p>
+    </header>
+
+    <main>
+
+        <section class="search-box">
+            <h2>Find Your Route</h2>
+
+            <input
+                type="text"
+                id="start"
+                placeholder="Enter starting location"
+            >
+
+            <input
+                type="text"
+                id="destination"
+                placeholder="Enter destination"
+            >
+
+            <button id="searchBtn">Search Routes</button>
+        </section>
+
+        <!-- Single Map Section -->
+        <section class="map-section">
+            <h2>Explore the Map</h2>
+            <div id="map"></div>
+        </section>
+
+        <section id="results">
+            <h2>Route Results</h2>
+            <p>Your route options will appear here.</p>
+        </section>
+
+    </main>
+
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Our JavaScript -->
+    <script src="script.js"></script>
+
+</body>
+</html>
