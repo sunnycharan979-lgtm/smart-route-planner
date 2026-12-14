@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 .env
 .vscode/
+frontend/config.js
+# Local transit database and downloaded GTFS data
+backend/transit.db
+backend/transit_data/

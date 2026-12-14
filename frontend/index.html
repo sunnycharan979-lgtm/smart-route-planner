@@ -1,6 +1,6 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,7 +9,6 @@
 
     <link rel="stylesheet" href="style.css">
 
-    <!-- Leaflet Map CSS -->
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -26,41 +25,104 @@
     <main>
 
         <section class="search-box">
+
             <h2>Find Your Route</h2>
 
-            <input
-                type="text"
-                id="start"
-                placeholder="Enter starting location"
-            >
+            <div class="location-group">
 
-            <input
-                type="text"
-                id="destination"
-                placeholder="Enter destination"
-            >
+                <input
+                    type="text"
+                    id="start"
+                    placeholder="Enter starting location"
+                    autocomplete="off"
+                >
 
-            <button id="searchBtn">Search Routes</button>
+                <div id="startSuggestions" class="suggestions"></div>
+
+            </div>
+
+            <div class="location-group">
+
+                <input
+                    type="text"
+                    id="destination"
+                    placeholder="Enter destination"
+                    autocomplete="off"
+                >
+
+                <div id="destinationSuggestions" class="suggestions"></div>
+
+            </div>
+
+            <div id="travel-modes">
+
+                <h3>Choose Your Transport</h3>
+
+                <button type="button" class="mode-btn active" data-mode="car">
+                    🚗 Car
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="motorcycle">
+                    🏍️ Motorcycle
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="cycling">
+                    🚴 Bicycle
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="walking">
+                    🚶 Walking
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="bus">
+                    🚌 Bus
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="metro">
+                    🚇 Metro
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="bus_metro">
+                    🚌 + 🚇 Bus + Metro
+                </button>
+
+                <button type="button" class="mode-btn" data-mode="all">
+                    🌐 All Transport
+                </button>
+
+            </div>
+
+            <button type="button" id="searchBtn">
+                Search Routes
+            </button>
+
         </section>
 
-        <!-- Single Map Section -->
-        <section class="map-section">
-            <h2>Explore the Map</h2>
+        <!-- MAP IS HIDDEN UNTIL A ROUTE IS FOUND -->
+        <section class="map-section" id="mapSection" hidden>
+
+            <h2>Journey Map</h2>
+
             <div id="map"></div>
+
         </section>
 
         <section id="results">
+
             <h2>Route Results</h2>
+
             <p>Your route options will appear here.</p>
+
         </section>
 
     </main>
 
-    <!-- Leaflet JavaScript -->
+    <script src="config.js"></script>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-    <!-- Our JavaScript -->
     <script src="script.js"></script>
 
 </body>
+
 </html>
