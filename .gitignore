@@ -13,3 +13,8 @@ backend/app_backup.py
 backend/check_bus.py
 backend/validate_transit.py
 check_bus.py
+# Local testing and backup files
+backend/app_backup.py
+backend/check_bus.py
+backend/validate_transit.py
+check_bus.py
