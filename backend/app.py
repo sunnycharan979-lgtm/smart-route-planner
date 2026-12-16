@@ -500,7 +500,7 @@ import os
 import sqlite3
 import math
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 
@@ -1153,6 +1153,470 @@ def find_nearby_transit_stops(
     return nearby[:max(1, int(limit))]
 
 # ==========================================
+# GLOBAL GTFS TIME FORMATTER
+# ==========================================
+def format_gtfs_time(value):
+    """Format GTFS seconds (which may exceed 24 hours) as HH:MM:SS."""
+    if value is None:
+        return None
+    value = int(value)
+    hours = value // 3600
+    minutes = (value % 3600) // 60
+    seconds = value % 60
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+# ==========================================
+# BUS + METRO FALLBACK JOURNEY PLANNER
+# ==========================================
+def find_bus_metro_recommendation(engine, origin, destination):
+    """
+    Generic Bus + Metro fallback:
+    1. Find nearby bus stops for the origin.
+    2. Find active bus trips from those stops.
+    3. Find bus stops near every Metro station.
+    4. Check whether Metro can continue to the destination.
+    5. Return the best available connection.
+    """
+
+    print("\n========== BUS + METRO DEBUG ==========")
+    print("Origin:", origin)
+    print("Destination:", destination)
+
+    origin_location = get_coordinates(origin)
+
+    if not origin_location:
+        raise ValueError("Starting location could not be found.")
+
+    if not resolve_metro_platforms(engine, destination):
+        raise ValueError(
+            f"Metro destination station not found: {destination}"
+        )
+
+    nearby_origin_stops = find_nearby_transit_stops(
+        engine,
+        origin_location["latitude"],
+        origin_location["longitude"],
+        "bus",
+        radius_km=3.0,
+        limit=1000
+    )
+
+    print("Origin coordinates:", origin_location)
+    print("Nearby origin bus stops:", len(nearby_origin_stops))
+    print("Nearest origin bus stops:", [
+        (item.get("stop_name"), item.get("distance_km"))
+        for item in nearby_origin_stops[:10]
+    ])
+
+    if not nearby_origin_stops:
+        print("STOP: No bus stops found within 3 km of origin.")
+        print("======================================\n")
+        return None
+
+    origin_stop_lookup = {
+        stop["stop_id"]: stop
+        for stop in nearby_origin_stops
+    }
+
+    origin_stop_ids = list(origin_stop_lookup)
+
+    # Use services operating on today's service date.
+    # Do not restrict buses to departures after the current clock time.
+    current_time = get_current_time()
+    active_bus_services = set(
+        get_active_services(
+            engine, "bus", current_time
+        )["active_services"]
+    )
+
+    print("Active bus services:", len(active_bus_services))
+    if not active_bus_services:
+        print("STOP: No active bus services for today's service date.")
+        print("======================================\n")
+        return None
+
+    # Group Metro platforms by parent station.
+    metro_stations = {}
+
+    for stop in engine.metro["stops"].values():
+
+        if str(stop.get("location_type", "0") or "0") != "0":
+            continue
+
+        parent_id = stop.get("parent_station") or stop["stop_id"]
+        parent = engine.metro["stops"].get(parent_id, stop)
+
+        try:
+            latitude = float(stop["stop_lat"])
+            longitude = float(stop["stop_lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        station = metro_stations.setdefault(
+            parent_id,
+            {
+                "name": parent.get(
+                    "stop_name",
+                    stop.get("stop_name", "")
+                ),
+                "coordinates": []
+            }
+        )
+
+        station["coordinates"].append(
+            (latitude, longitude)
+        )
+
+    station_points = []
+
+    for station_id, station in metro_stations.items():
+
+        coordinates = station["coordinates"]
+
+        if not coordinates or not station["name"]:
+            continue
+
+        station_points.append({
+            "station_id": station_id,
+            "station_name": station["name"],
+            "latitude": sum(p[0] for p in coordinates) / len(coordinates),
+            "longitude": sum(p[1] for p in coordinates) / len(coordinates)
+        })
+
+    print("Metro stations mapped:", len(station_points))
+    if not station_points:
+        print("STOP: No usable Metro station coordinates.")
+        print("======================================\n")
+        return None
+
+    # Map each bus stop to its nearest Metro station.
+    bus_to_station = {}
+
+    for bus_stop in engine.bus["stops"].values():
+
+        if str(bus_stop.get("location_type", "0") or "0") not in ("", "0"):
+            continue
+
+        try:
+            bus_lat = float(bus_stop["stop_lat"])
+            bus_lon = float(bus_stop["stop_lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        best_station = None
+        best_distance = 30.0
+
+        for station in station_points:
+
+            distance = calculate_distance_km(
+                bus_lat,
+                bus_lon,
+                station["latitude"],
+                station["longitude"]
+            )
+
+            if distance < best_distance:
+                best_distance = distance
+                best_station = station
+
+        if best_station:
+            station_distance = calculate_distance_km(
+                origin_location["latitude"],
+                origin_location["longitude"],
+                best_station["latitude"],
+                best_station["longitude"]
+            )
+
+            bus_to_station[bus_stop["stop_id"]] = {
+                "station_name": best_station["station_name"],
+                "distance_km": round(best_distance, 3),
+                "origin_station_distance_km": round(
+                    station_distance, 3
+                )
+            }
+
+    print("Bus stops mapped to Metro stations:", len(bus_to_station))
+    if not bus_to_station:
+        print("STOP: No bus stops could be matched to Metro stations.")
+        print("======================================\n")
+        return None
+
+    placeholders = ",".join("?" for _ in origin_stop_ids)
+
+    sql = f"""
+        SELECT
+            a.trip_id,
+            a.stop_id AS origin_stop_id,
+            a.stop_sequence AS origin_sequence,
+            a.departure_seconds AS bus_departure,
+            b.stop_id AS interchange_stop_id,
+            b.stop_sequence AS interchange_sequence,
+            b.arrival_seconds AS bus_arrival
+        FROM stop_times a
+        JOIN stop_times b
+          ON b.transport = a.transport
+         AND b.trip_id = a.trip_id
+         AND b.stop_sequence > a.stop_sequence
+        WHERE a.transport = 'bus'
+          AND a.stop_id IN ({placeholders})
+          AND a.departure_seconds IS NOT NULL
+          AND b.arrival_seconds IS NOT NULL
+          AND b.arrival_seconds >= a.departure_seconds
+        ORDER BY (b.arrival_seconds - a.departure_seconds) ASC
+        LIMIT 50000
+    """
+
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+
+    try:
+        bus_rows = connection.execute(
+            sql,
+            tuple(origin_stop_ids)
+        ).fetchall()
+    finally:
+        connection.close()
+
+    print("Bus timetable rows from nearby origin stops:", len(bus_rows))
+
+    bus_trips = engine.bus["trips"]
+    bus_routes = engine.bus["routes"]
+    bus_stops = engine.bus["stops"]
+
+    candidates = []
+    metro_cache = {}
+
+    for row in bus_rows:
+
+        trip = bus_trips.get(row["trip_id"])
+
+        if not trip:
+            continue
+
+        if trip.get("service_id") not in active_bus_services:
+            continue
+
+        interchange = bus_to_station.get(
+            row["interchange_stop_id"]
+        )
+
+        if not interchange:
+            continue
+
+        station_name = interchange["station_name"]
+
+        if station_name not in metro_cache:
+            try:
+                metro_cache[station_name] = (
+                    find_direct_metro_journeys(
+                      engine,
+                      station_name,
+                      destination,
+                      limit=1,
+                      include_past_departures=True
+                  )
+                    )
+                
+            except ValueError:
+                metro_cache[station_name] = []
+
+        metro_journeys = metro_cache[station_name]
+
+        if not metro_journeys:
+            continue
+
+        origin_nearby = origin_stop_lookup.get(
+            row["origin_stop_id"]
+        )
+
+        if not origin_nearby:
+            continue
+
+        origin_stop = bus_stops.get(
+            row["origin_stop_id"], {}
+        )
+
+        interchange_stop = bus_stops.get(
+            row["interchange_stop_id"], {}
+        )
+
+        route_id = trip.get("route_id", "")
+        route = bus_routes.get(route_id, {})
+
+        bus_number = (
+            str(route.get("route_short_name", "")).strip()
+            or str(route.get("route_long_name", "")).strip()
+            or str(route_id)
+        )
+
+        stops_count = (
+            int(row["interchange_sequence"])
+            - int(row["origin_sequence"])
+        )
+
+        metro_journey = metro_journeys[0]
+
+        bus_duration_seconds = max(
+            0,
+            int(row["bus_arrival"]) - int(row["bus_departure"])
+        )
+
+        bus_duration_minutes = round(
+            bus_duration_seconds / 60, 1
+        )
+
+        metro_duration = float(
+            metro_journey.get("duration_minutes") or 0
+        )
+
+        score = (
+            bus_duration_minutes
+            + stops_count * 0.5
+            + float(origin_nearby["distance_km"]) * 10
+            + float(interchange["distance_km"]) * 10
+            + metro_duration
+        )
+
+        candidates.append({
+            "station_distance": interchange[
+                "origin_station_distance_km"
+            ],
+            "score": score,
+            "transport": "bus_metro",
+            "journey_type": "bus_metro",
+            "origin": origin,
+            "destination": destination,
+
+            "bus_leg": {
+                "transport": "bus",
+                "trip_id": row["trip_id"],
+                "route_id": route_id,
+                "bus_number": bus_number,
+                "route_name": route.get("route_long_name", ""),
+                "origin_stop_id": row["origin_stop_id"],
+                "destination_stop_id": row["interchange_stop_id"],
+                "origin_stop_name": origin_stop.get("stop_name", ""),
+                "destination_stop_name": interchange_stop.get(
+                    "stop_name", ""
+                ),
+                "stops_count": stops_count,
+                "departure_time": format_gtfs_time(
+                    int(row["bus_departure"])
+                ),
+                "arrival_time": format_gtfs_time(
+                    int(row["bus_arrival"])
+                ),
+                "duration_minutes": bus_duration_minutes,
+                "timing_reliable": True,
+                "timing_note": (
+                    "Scheduled GTFS timetable; not live bus tracking."
+                ),
+                "origin_walk_km": round(
+                    float(origin_nearby["distance_km"]), 2
+                ),
+                "interchange_walk_km": round(
+                    float(interchange["distance_km"]), 2
+                )
+            },
+
+            "interchange_station": station_name,
+            "metro_leg": metro_journey,
+            "estimated_bus_stops": stops_count
+        })
+
+    print("Valid Bus + Metro candidates:", len(candidates))
+    if not candidates:
+        print("STOP: No bus timetable candidate connected to a valid Metro journey.")
+        print("======================================\n")
+        return None
+
+    candidates.sort(
+        key=lambda item: item["score"]
+    )
+
+    best = candidates[0]
+    print("BEST BUS NUMBER:", best.get("bus_leg", {}).get("bus_number"))
+    print("BEST INTERCHANGE:", best.get("interchange_station"))
+    print("======================================\n")
+
+    best.pop("score", None)
+    best.pop("station_distance", None)
+
+    return best
+# ==========================================
+# BUS + METRO RECOMMENDATION API
+# ==========================================
+
+@app.route(
+    "/api/transit/bus-metro-recommendation",
+    methods=["POST"]
+)
+def bus_metro_recommendation_api():
+
+    data = request.get_json(silent=True) or {}
+
+    origin = str(data.get("origin", "")).strip()
+    destination = str(data.get("destination", "")).strip()
+
+    if not origin or not destination:
+        return jsonify({
+            "error": "Please provide origin and destination."
+        }), 400
+
+    if origin.casefold() == destination.casefold():
+        return jsonify({
+            "error": "Origin and destination must be different."
+        }), 400
+
+    try:
+        journey = find_bus_metro_recommendation(
+            transit_engine,
+            origin,
+            destination
+        )
+
+        if not journey:
+            return jsonify({
+                "transport": "bus_metro",
+                "origin": origin,
+                "destination": destination,
+                "journey_count": 0,
+                "journey": None,
+                "message": "No Bus + Metro alternative was found."
+            }), 200
+
+        return jsonify({
+            "transport": "bus_metro",
+            "origin": origin,
+            "destination": destination,
+            "journey_count": 1,
+            "journey": journey,
+            "message": (
+                "No direct Metro route available. "
+                "Here is the fastest Bus + Metro alternative."
+            ),
+            "data_note": (
+                "The bus boarding stop, bus trip sequence, Ameerpet "
+                "interchange stop and Metro journey are checked against GTFS. "
+                "Live bus departure and transfer timing are not verified."
+            )
+        })
+
+    except ValueError as error:
+        return jsonify({
+            "error": str(error)
+        }), 400
+
+    except (sqlite3.Error, OSError, requests.RequestException) as error:
+        app.logger.exception(
+            "Bus + Metro recommendation failed"
+        )
+        return jsonify({
+            "error": f"Bus + Metro search failed: {error}"
+        }), 500
+
+# ==========================================
 # NEARBY TRANSIT STOPS API
 # ==========================================
 
@@ -1366,26 +1830,65 @@ def transit_trip_stops_api():
 # METRO DIRECT JOURNEY PLANNER
 # ==========================================
 
+def normalize_metro_station_name(name):
+    """Normalize Metro station names for reliable matching."""
+
+    key = "".join(
+        char for char in str(name).casefold()
+        if char.isalnum()
+    )
+
+    aliases = {
+        "lbnagarstation": "lbnagar",
+        "hitechcity": "hiteccity",
+        "jntu": "jntucollege",
+        "kphb": "kphbcolony",
+    }
+
+    return aliases.get(key, key)
+
+
 def resolve_metro_platforms(engine, station_name):
     """Find all boarding platforms belonging to a Metro station."""
-    wanted = " ".join(station_name.lower().split())
+
+    wanted = normalize_metro_station_name(station_name)
+
     matches = []
     metro_stops = engine.metro["stops"]
 
     for stop in metro_stops.values():
-        name = " ".join(stop.get("stop_name", "").lower().split())
-        if name == wanted:
-            location_type = str(stop.get("location_type", "0") or "0")
-            if location_type == "0":
-                matches.append(stop["stop_id"])
-            elif location_type == "1":
-                parent_id = stop["stop_id"]
-                for child in metro_stops.values():
-                    if child.get("parent_station") == parent_id:
-                        if str(child.get("location_type", "0") or "0") == "0":
-                            matches.append(child["stop_id"])
+
+        name = normalize_metro_station_name(
+            stop.get("stop_name", "")
+        )
+
+        if name != wanted:
+            continue
+
+        location_type = str(
+            stop.get("location_type", "0") or "0"
+        )
+
+        if location_type == "0":
+            matches.append(stop["stop_id"])
+
+        elif location_type == "1":
+
+            parent_id = stop["stop_id"]
+
+            for child in metro_stops.values():
+
+                if child.get("parent_station") == parent_id:
+
+                    child_type = str(
+                        child.get("location_type", "0") or "0"
+                    )
+
+                    if child_type == "0":
+                        matches.append(child["stop_id"])
 
     return sorted(set(matches))
+
 
 
 @app.route("/api/transit/metro-station-names", methods=["GET"])
@@ -1409,7 +1912,10 @@ def format_metro_time(seconds):
     )
 
 
-def find_direct_metro_journeys(engine, origin, destination, limit=20):
+def find_direct_metro_journeys(
+    engine, origin, destination, limit=20,
+    include_past_departures=False
+):
     """Find scheduled direct Metro trips between two named stations."""
     origin_platforms = resolve_metro_platforms(engine, origin)
     destination_platforms = resolve_metro_platforms(engine, destination)
@@ -1452,7 +1958,7 @@ def find_direct_metro_journeys(engine, origin, destination, limit=20):
         WHERE start.transport = 'metro'
           AND start.stop_id IN ({placeholders_origin})
           AND finish.stop_id IN ({placeholders_destination})
-          AND start.departure_seconds >= ?
+          AND (? = 1 OR start.departure_seconds >= ?)
           AND finish.arrival_seconds >= start.departure_seconds
           AND finish.arrival_seconds - start.departure_seconds <= 7200
         ORDER BY start.departure_seconds
@@ -1466,7 +1972,10 @@ def find_direct_metro_journeys(engine, origin, destination, limit=20):
             sql,
             tuple(origin_platforms)
             + tuple(destination_platforms)
-            + (current_seconds,)
+            + (
+                1 if include_past_departures else 0,
+                current_seconds
+            )
         ).fetchall()
     finally:
         connection.close()
@@ -1846,11 +2355,12 @@ def metro_journeys_api():
 # ==========================================
 
 def resolve_bus_stops(engine, stop_name):
-    """Find Bus stops by exact name, or partial name if needed."""
+    """Find Bus stops by name, or by nearby location when an address is entered."""
 
-    wanted = " ".join(stop_name.lower().split())
+    wanted = " ".join(str(stop_name).lower().split())
     stops = engine.bus["stops"]
 
+    # First try exact stop-name matching.
     exact_matches = [
         stop_id
         for stop_id, stop in stops.items()
@@ -1860,6 +2370,7 @@ def resolve_bus_stops(engine, stop_name):
     if exact_matches:
         return exact_matches
 
+    # Then try partial stop-name matching.
     partial_matches = [
         stop_id
         for stop_id, stop in stops.items()
@@ -1868,127 +2379,154 @@ def resolve_bus_stops(engine, stop_name):
         )
     ]
 
-    return partial_matches[:30]
+    if partial_matches:
+        return partial_matches[:30]
+
+    # If the input is an address/locality, find nearby GTFS Bus stops.
+    location = get_coordinates(stop_name)
+
+    if not location:
+        return []
+
+    nearby_stops = find_nearby_transit_stops(
+        engine,
+        location["latitude"],
+        location["longitude"],
+        "bus",
+        radius_km=3.0,
+        limit=15
+    )
+
+    return [
+        stop["stop_id"]
+        for stop in nearby_stops
+    ]
+
+
 
 
 def find_direct_bus_journeys(engine, origin, destination, limit=20):
-    """Find scheduled direct Bus journeys between two stops."""
+    """Find direct GTFS bus trips and rank them by scheduled journey duration."""
 
     origin_stops = resolve_bus_stops(engine, origin)
     destination_stops = resolve_bus_stops(engine, destination)
 
     if not origin_stops:
         raise ValueError(f"Bus origin stop not found: {origin}")
-
     if not destination_stops:
         raise ValueError(f"Bus destination stop not found: {destination}")
 
-    current_time = get_current_time()
-
-    active_services = set(
-        get_active_services(
-            engine, "bus", current_time
-        )["active_services"]
-    )
-
+    active_services = set(get_active_services(engine, "bus")["active_services"])
     if not active_services:
         return []
 
-    current_seconds = (
-        current_time.hour * 3600
-        + current_time.minute * 60
-        + current_time.second
-    )
-
-    origin_placeholders = ",".join(
-        "?" for _ in origin_stops
-    )
-    destination_placeholders = ",".join(
-        "?" for _ in destination_stops
-    )
+    origin_marks = ",".join("?" for _ in origin_stops)
+    destination_marks = ",".join("?" for _ in destination_stops)
 
     sql = f"""
         SELECT
             start.trip_id,
             start.stop_id AS origin_stop_id,
             start.stop_sequence AS origin_sequence,
-            start.departure_seconds,
+            start.departure_seconds AS departure_seconds,
             finish.stop_id AS destination_stop_id,
             finish.stop_sequence AS destination_sequence,
-            finish.arrival_seconds
+            finish.arrival_seconds AS arrival_seconds
         FROM stop_times AS start
         JOIN stop_times AS finish
           ON finish.transport = start.transport
          AND finish.trip_id = start.trip_id
          AND finish.stop_sequence > start.stop_sequence
         WHERE start.transport = 'bus'
-          AND start.stop_id IN ({origin_placeholders})
-          AND finish.stop_id IN ({destination_placeholders})
-          AND start.departure_seconds >= ?
-          AND finish.arrival_seconds >= start.departure_seconds
-          AND finish.arrival_seconds - start.departure_seconds <= 21600
-        ORDER BY start.departure_seconds
-        LIMIT 5000
+          AND start.stop_id IN ({origin_marks})
+          AND finish.stop_id IN ({destination_marks})
+          AND start.departure_seconds IS NOT NULL
+          AND finish.arrival_seconds IS NOT NULL
+        LIMIT 30000
     """
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
-
     try:
         rows = connection.execute(
-            sql,
-            tuple(origin_stops)
-            + tuple(destination_stops)
-            + (current_seconds,)
+            sql, tuple(origin_stops) + tuple(destination_stops)
         ).fetchall()
     finally:
         connection.close()
 
-    journeys = []
+    def format_gtfs_time(value):
+        if value is None:
+            return None
+        value = int(value)
+        hours = value // 3600
+        minutes = (value % 3600) // 60
+        seconds = value % 60
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
+    journeys = {}
     for row in rows:
         trip = engine.bus["trips"].get(row["trip_id"])
-
-        if not trip:
+        if not trip or trip.get("service_id") not in active_services:
             continue
 
-        if trip.get("service_id") not in active_services:
+        departure_seconds = int(row["departure_seconds"])
+        arrival_seconds = int(row["arrival_seconds"])
+        duration_seconds = arrival_seconds - departure_seconds
+        # Ignore invalid/reversed schedule pairs rather than showing misleading times.
+        if duration_seconds < 0:
             continue
 
-        route = engine.bus["routes"].get(
-            trip.get("route_id"), {}
+        route_id = str(trip.get("route_id", "")).strip()
+        route = engine.bus["routes"].get(route_id, {})
+        bus_number = (
+            str(route.get("route_short_name", "")).strip()
+            or str(route.get("route_long_name", "")).strip()
+            or route_id
         )
 
-        departure = int(row["departure_seconds"])
-        arrival = int(row["arrival_seconds"])
+        route_key = (
+            bus_number,
+            row["origin_stop_id"],
+            row["destination_stop_id"]
+        )
+        origin_stop = engine.bus["stops"].get(row["origin_stop_id"], {})
+        destination_stop = engine.bus["stops"].get(row["destination_stop_id"], {})
 
-        journeys.append({
+        journey = {
             "transport": "bus",
             "journey_type": "direct",
             "trip_id": row["trip_id"],
-            "route_id": trip.get("route_id"),
-            "bus_number": route.get("route_short_name", ""),
+            "route_id": route_id,
+            "bus_number": bus_number,
             "route_name": route.get("route_long_name", ""),
             "trip_headsign": trip.get("trip_headsign", ""),
             "origin": origin,
             "destination": destination,
             "origin_stop_id": row["origin_stop_id"],
             "destination_stop_id": row["destination_stop_id"],
-            "departure_time": format_metro_time(departure),
-            "arrival_time": format_metro_time(arrival),
-            "duration_minutes": round(
-                (arrival - departure) / 60, 1
-            ),
-            "stops_count": (
-                int(row["destination_sequence"])
-                - int(row["origin_sequence"])
-            )
-        })
+            "origin_stop_name": origin_stop.get("stop_name", ""),
+            "destination_stop_name": destination_stop.get("stop_name", ""),
+            "departure_time": format_gtfs_time(departure_seconds),
+            "arrival_time": format_gtfs_time(arrival_seconds),
+            "duration_minutes": round(duration_seconds / 60, 1),
+            "stops_count": int(row["destination_sequence"]) - int(row["origin_sequence"]),
+            "timing_reliable": True,
+            "timing_note": "Scheduled GTFS timetable; not live bus tracking."
+        }
 
-        if len(journeys) >= limit:
-            break
+        previous = journeys.get(route_key)
+        if previous is None or journey["duration_minutes"] < previous["duration_minutes"]:
+            journeys[route_key] = journey
 
-    return journeys
+    result = sorted(
+        journeys.values(),
+        key=lambda item: (
+            item["duration_minutes"],
+            item["stops_count"],
+            item["bus_number"]
+        )
+    )
+    return result[:limit]
 
 
 @app.route("/api/transit/bus-journeys", methods=["POST"])
@@ -2042,51 +2580,46 @@ def bus_journeys_api():
 
 # ==========================================
 # BUS ONE-TRANSFER JOURNEY PLANNER
-# ==========================================
+
 
 def find_bus_transfer_journeys(engine, origin, destination, limit=20):
+    """Find possible one-transfer Bus routes using nearby interchange stops.
 
+    This uses GTFS route/stop patterns, not reliable live departure predictions.
+    The supplied bus feed contains questionable timetable values, so this
+    function deliberately does not display or validate transfer times.
+    """
     origin_stops = resolve_bus_stops(engine, origin)
     destination_stops = resolve_bus_stops(engine, destination)
+    print("\n========== DIRECT BUS DEBUG ==========")
+    print("Origin:", origin)
+    print("Destination:", destination)
+    print("Origin stop IDs:", origin_stops)
+    print("Destination stop IDs:", destination_stops)
+    print("======================================\n")
 
     if not origin_stops:
         raise ValueError(f"Bus origin stop not found: {origin}")
-
     if not destination_stops:
         raise ValueError(f"Bus destination stop not found: {destination}")
 
-    current_time = get_current_time()
-
     active_services = set(
-        get_active_services(
-            engine, "bus", current_time
-        )["active_services"]
+        get_active_services(engine, "bus")["active_services"]
     )
-
     if not active_services:
         return []
 
-    current_seconds = (
-        current_time.hour * 3600
-        + current_time.minute * 60
-        + current_time.second
-    )
+    origin_marks = ",".join("?" for _ in origin_stops)
+    destination_marks = ",".join("?" for _ in destination_stops)
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
-
     try:
-        # First bus: origin to any possible interchange stop.
-        origin_marks = ",".join("?" for _ in origin_stops)
-
+        # First leg: every scheduled stop reachable after boarding at origin.
         first_rows = connection.execute(f"""
-            SELECT
-                a.trip_id,
-                a.stop_id AS from_stop,
-                a.departure_seconds,
-                b.stop_id AS to_stop,
-                b.arrival_seconds,
-                b.stop_sequence - a.stop_sequence AS stops_count
+            SELECT a.trip_id, a.stop_id AS from_stop,
+                   b.stop_id AS to_stop,
+                   b.stop_sequence - a.stop_sequence AS stops_count
             FROM stop_times a
             JOIN stop_times b
               ON b.transport = a.transport
@@ -2094,26 +2627,15 @@ def find_bus_transfer_journeys(engine, origin, destination, limit=20):
              AND b.stop_sequence > a.stop_sequence
             WHERE a.transport = 'bus'
               AND a.stop_id IN ({origin_marks})
-              AND a.departure_seconds >= ?
-              AND b.arrival_seconds >= a.departure_seconds
-              AND b.arrival_seconds - a.departure_seconds <= 10800
-            ORDER BY a.departure_seconds
-            LIMIT 5000
-        """, tuple(origin_stops) + (current_seconds,)).fetchall()
+            ORDER BY a.trip_id, a.stop_sequence, b.stop_sequence
+            LIMIT 10000
+        """, tuple(origin_stops)).fetchall()
 
-        # Second bus: any interchange stop to destination.
-        destination_marks = ",".join(
-            "?" for _ in destination_stops
-        )
-
+        # Second leg: any scheduled stop through to the destination.
         second_rows = connection.execute(f"""
-            SELECT
-                a.trip_id,
-                a.stop_id AS from_stop,
-                a.departure_seconds,
-                b.stop_id AS to_stop,
-                b.arrival_seconds,
-                b.stop_sequence - a.stop_sequence AS stops_count
+            SELECT a.trip_id, a.stop_id AS from_stop,
+                   b.stop_id AS to_stop,
+                   b.stop_sequence - a.stop_sequence AS stops_count
             FROM stop_times a
             JOIN stop_times b
               ON b.transport = a.transport
@@ -2121,148 +2643,144 @@ def find_bus_transfer_journeys(engine, origin, destination, limit=20):
              AND b.stop_sequence > a.stop_sequence
             WHERE a.transport = 'bus'
               AND b.stop_id IN ({destination_marks})
-              AND a.departure_seconds >= ?
-              AND b.arrival_seconds >= a.departure_seconds
-              AND b.arrival_seconds - a.departure_seconds <= 10800
-            ORDER BY a.departure_seconds
-            LIMIT 5000
-        """, tuple(destination_stops) + (current_seconds,)).fetchall()
-
+            ORDER BY a.trip_id, a.stop_sequence, b.stop_sequence
+            LIMIT 10000
+        """, tuple(destination_stops)).fetchall()
     finally:
         connection.close()
 
-    bus_stops = engine.bus["stops"]
-    bus_trips = engine.bus["trips"]
-    bus_routes = engine.bus["routes"]
+    stops = engine.bus["stops"]
+    trips = engine.bus["trips"]
+    routes = engine.bus["routes"]
 
-    second_by_stop = {}
-
+    # Index second-leg boarding stops into small geographic grid cells.
+    # At Hyderabad's latitude, 0.003 degrees is roughly 300 metres.
+    cell_size = 0.003
+    second_grid = {}
     for row in second_rows:
-        trip = bus_trips.get(row["trip_id"])
-
-        if not trip:
+        trip = trips.get(row["trip_id"])
+        if not trip or trip.get("service_id") not in active_services:
             continue
-
-        if trip.get("service_id") not in active_services:
+        stop = stops.get(row["from_stop"], {})
+        try:
+            lat = float(stop["stop_lat"])
+            lon = float(stop["stop_lon"])
+        except (KeyError, TypeError, ValueError):
             continue
-
-        second_by_stop.setdefault(
-            row["from_stop"], []
-        ).append(row)
+        cell = (int(lat / cell_size), int(lon / cell_size))
+        second_grid.setdefault(cell, []).append((row, lat, lon))
 
     journeys = []
     seen = set()
 
     for first in first_rows:
-
-        first_trip = bus_trips.get(first["trip_id"])
-
-        if not first_trip:
+        first_trip = trips.get(first["trip_id"])
+        if not first_trip or first_trip.get("service_id") not in active_services:
             continue
 
-        if first_trip.get("service_id") not in active_services:
+        first_stop = stops.get(first["to_stop"], {})
+        try:
+            first_lat = float(first_stop["stop_lat"])
+            first_lon = float(first_stop["stop_lon"])
+        except (KeyError, TypeError, ValueError):
             continue
 
-        interchange_id = first["to_stop"]
+        cell_lat = int(first_lat / cell_size)
+        cell_lon = int(first_lon / cell_size)
 
-        for second in second_by_stop.get(interchange_id, []):
-
-            if first["trip_id"] == second["trip_id"]:
-                continue
-
-            second_trip = bus_trips.get(second["trip_id"])
-
-            if not second_trip:
-                continue
-
-            wait_seconds = (
-                int(second["departure_seconds"])
-                - int(first["arrival_seconds"])
-            )
-
-            # Allow a scheduled transfer wait of 3 to 60 minutes.
-            if not 180 <= wait_seconds <= 3600:
-                continue
-
-            total_seconds = (
-                int(second["arrival_seconds"])
-                - int(first["departure_seconds"])
-            )
-
-            if total_seconds <= 0 or total_seconds > 21600:
-                continue
-
-            first_route = bus_routes.get(
-                first_trip.get("route_id"), {}
-            )
-
-            second_route = bus_routes.get(
-                second_trip.get("route_id"), {}
-            )
-
-            first_number = (
-                first_route.get("route_short_name", "").strip()
-                or first_trip.get("trip_short_name", "").split("-")[0].strip()
-                or first_trip.get("route_id", "")
-            )
-
-            second_number = (
-                second_route.get("route_short_name", "").strip()
-                or second_trip.get("trip_short_name", "").split("-")[0].strip()
-                or second_trip.get("route_id", "")
-            )
-
-            key = (
-                first_trip.get("route_id"),
-                interchange_id,
-                second_trip.get("route_id")
-            )
-
-            if key in seen:
-                continue
-
-            seen.add(key)
-
-            interchange_name = bus_stops.get(
-                interchange_id, {}
-            ).get("stop_name", "Interchange stop")
-
-            journeys.append({
-                "transport": "bus",
-                "journey_type": "one_transfer",
-                "origin": origin,
-                "destination": destination,
-                "interchange": interchange_name,
-                "bus_numbers": [
-                    first_number,
-                    second_number
-                ],
-                "legs": [
-                    {
-                        "trip_id": first["trip_id"],
-                        "route_id": first_trip.get("route_id"),
-                        "bus_number": first_number,
-                        "origin_stop_id": first["from_stop"],
-                        "destination_stop_id": first["to_stop"],
-                        "stops_count": int(first["stops_count"])
-                    },
-                    {
-                        "trip_id": second["trip_id"],
-                        "route_id": second_trip.get("route_id"),
-                        "bus_number": second_number,
-                        "origin_stop_id": second["from_stop"],
-                        "destination_stop_id": second["to_stop"],
-                        "stops_count": int(second["stops_count"])
-                    }
-                ],
-                "stops_count": (
-                    int(first["stops_count"])
-                    + int(second["stops_count"])
+        for dlat in (-1, 0, 1):
+            for dlon in (-1, 0, 1):
+                candidates = second_grid.get(
+                    (cell_lat + dlat, cell_lon + dlon), []
                 )
-            })
+                for second, second_lat, second_lon in candidates:
+                    if first["trip_id"] == second["trip_id"]:
+                        continue
 
-    journeys.sort(key=lambda item: item["stops_count"])
+                    distance_km = calculate_distance_km(
+                        first_lat, first_lon, second_lat, second_lon
+                    )
+                    if distance_km > 0.3:
+                        continue
 
+                    second_trip = trips.get(second["trip_id"])
+                    if not second_trip:
+                        continue
+
+                    first_route_id = first_trip.get("route_id", "")
+                    second_route_id = second_trip.get("route_id", "")
+                    if first_route_id == second_route_id:
+                        continue
+                    first_route = routes.get(first_route_id, {})
+                    second_route = routes.get(second_route_id, {})
+
+                    # route_long_name is the actual route label in this feed.
+                    first_number = (
+                        first_route.get("route_short_name", "").strip()
+                        or first_route.get("route_long_name", "").strip()
+                        or first_route_id
+                    )
+
+                    second_number = (
+                        second_route.get("route_short_name", "").strip()
+                        or second_route.get("route_long_name", "").strip()
+                        or second_route_id
+                    )
+
+                    # Show each bus-route combination only once, even if
+                    # the same pair can interchange at multiple nearby stops.
+                    key = (first_route_id, second_route_id)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+
+                    second_stop = stops.get(second["from_stop"], {})
+                    journeys.append({
+                        "transport": "bus",
+                        "journey_type": "one_transfer",
+                        "origin": origin,
+                        "destination": destination,
+                        "interchange": first_stop.get(
+                            "stop_name", "Interchange stop"
+                        ),
+                        "interchange_boarding_stop": second_stop.get(
+                            "stop_name", "Nearby bus stop"
+                        ),
+                        "interchange_distance_m": round(
+                            distance_km * 1000
+                        ),
+                        "bus_numbers": [first_number, second_number],
+                        "legs": [
+                            {
+                                "trip_id": first["trip_id"],
+                                "route_id": first_route_id,
+                                "bus_number": first_number,
+                                "origin_stop_id": first["from_stop"],
+                                "destination_stop_id": first["to_stop"],
+                                "origin_stop_name": stops.get(first["from_stop"], {}).get("stop_name", "Boarding stop"),
+                                "destination_stop_name": stops.get(first["to_stop"], {}).get("stop_name", "Drop-off stop"),
+                                "stops_count": int(first["stops_count"])
+                            },
+                            {
+                                "trip_id": second["trip_id"],
+                                "route_id": second_route_id,
+                                "bus_number": second_number,
+                                "origin_stop_id": second["from_stop"],
+                                "destination_stop_id": second["to_stop"],
+                                "origin_stop_name": stops.get(second["from_stop"], {}).get("stop_name", "Boarding stop"),
+                                "destination_stop_name": stops.get(second["to_stop"], {}).get("stop_name", "Drop-off stop"),
+                                "stops_count": int(second["stops_count"])
+                            }
+                        ],
+                        "stops_count": (
+                            int(first["stops_count"])
+                            + int(second["stops_count"])
+                        )
+                    })
+
+    journeys.sort(key=lambda item: (
+        item["interchange_distance_m"], item["stops_count"]
+    ))
     return journeys[:limit]
 
 
@@ -2300,8 +2818,9 @@ def bus_transfer_journeys_api():
             "journey_count": len(journeys),
             "journeys": journeys,
             "data_note": (
-                "Scheduled GTFS Bus connections. "
-                "Transfer options require two different bus trips."
+                "Possible route combinations based on GTFS stop patterns. "
+                "Nearby interchange stops are matched geographically. "
+                "Departure times and transfer feasibility are not verified."
             )
         })
 

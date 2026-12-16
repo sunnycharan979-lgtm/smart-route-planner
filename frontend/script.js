@@ -19,6 +19,12 @@ const destinationSuggestions = document.getElementById("destinationSuggestions")
 const results = document.getElementById("results");
 const mapSection = document.getElementById("mapSection");
 
+const useLocationBtn = document.getElementById("useLocationBtn");
+const locationStatus = document.getElementById("locationStatus");
+
+let currentUserLocation = null;
+let userLocationMarker = null;
+
 
 // ==========================================
 // 2. CONFIGURATION
@@ -42,6 +48,23 @@ const modeNames = {
 };
 
 const roadModes = ["car", "motorcycle", "cycling", "walking"];
+// Convert minutes into a readable duration.
+function formatDuration(minutes) {
+    const totalMinutes = Math.max(0, Math.round(Number(minutes) || 0));
+
+    const hours = Math.floor(totalMinutes / 60);
+    const remainingMinutes = totalMinutes % 60;
+
+    if (hours === 0) {
+        return `${remainingMinutes} min`;
+    }
+
+    if (remainingMinutes === 0) {
+        return `${hours} hr`;
+    }
+
+    return `${hours} hr ${remainingMinutes} min`;
+}
 
 let routeLayers = [];
 let markers = [];
@@ -105,6 +128,114 @@ function clearOldRoutes() {
 
 
 // ==========================================
+// CURRENT USER LOCATION
+// ==========================================
+
+useLocationBtn.addEventListener("click", function () {
+
+    if (!navigator.geolocation) {
+        locationStatus.textContent =
+            "Your browser does not support location access.";
+        return;
+    }
+
+    useLocationBtn.disabled = true;
+    locationStatus.textContent = "Requesting your location permission...";
+
+    navigator.geolocation.getCurrentPosition(
+        async function (position) {
+
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+
+            currentUserLocation = {
+                latitude,
+                longitude
+            };
+
+            try {
+                const response = await fetch(
+                    `https://photon.komoot.io/reverse/?lat=${latitude}&lon=${longitude}`
+                );
+
+                if (!response.ok) {
+                    throw new Error("Address lookup failed.");
+                }
+
+                const data = await response.json();
+                const properties = data.features?.[0]?.properties || {};
+
+                const addressParts = [
+                    properties.name,
+                    properties.street,
+                    properties.suburb,
+                    properties.city,
+                    properties.state
+                ].filter(Boolean);
+
+                const address = [...new Set(addressParts)].join(", ");
+
+                if (!address) {
+                    throw new Error("Could not identify your address.");
+                }
+
+                startInput.value = address;
+                startSuggestions.replaceChildren();
+
+                locationStatus.textContent =
+                    "✓ Current location detected successfully.";
+
+                if (userLocationMarker) {
+                    map.removeLayer(userLocationMarker);
+                }
+
+                userLocationMarker = L.marker([
+                    latitude,
+                    longitude
+                ]).addTo(map);
+
+                userLocationMarker.bindPopup(
+                    "Your current location"
+                );
+
+            } catch (error) {
+
+                locationStatus.textContent =
+                    "Location detected, but address lookup failed. Please enter your starting point manually.";
+
+                console.error("Location lookup error:", error);
+
+            } finally {
+
+                useLocationBtn.disabled = false;
+
+            }
+        },
+
+        function (error) {
+
+            const messages = {
+                1: "Location permission denied. You can enter your location manually.",
+                2: "Your location is currently unavailable.",
+                3: "Location request timed out. Please try again."
+            };
+
+            locationStatus.textContent =
+                messages[error.code] || "Unable to access your location.";
+
+            useLocationBtn.disabled = false;
+        },
+
+        {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+        }
+    );
+});
+
+
+// ==========================================
 // 5. TRANSPORT MODE SELECTION
 // ==========================================
 
@@ -120,7 +251,6 @@ modeButtons.forEach(button => {
 
         this.classList.add("active");
 
-        // Hide the previous map until the next search.
         hideMap();
         clearOldRoutes();
 
@@ -172,7 +302,6 @@ function normalizeMetroStationName(name) {
         "lbnagara": "L. B. Nagar",
         "lbnagarstation": "L. B. Nagar",
 
-        // HITEC City aliases
         "hiteccity": "HITEC City",
         "hitechcity": "HITEC City",
         "hiteccitymetro": "HITEC City"
@@ -193,7 +322,10 @@ async function findLocations(input, suggestionBox, type) {
 
     suggestionBox.replaceChildren();
 
-    if (!query) {
+    if (
+        document.activeElement !== input ||
+        query.length < 2
+    ) {
         return;
     }
 
@@ -215,7 +347,6 @@ async function findLocations(input, suggestionBox, type) {
 
     const loading = document.createElement("p");
     loading.textContent = "Searching locations...";
-
     suggestionBox.appendChild(loading);
 
     try {
@@ -238,7 +369,11 @@ async function findLocations(input, suggestionBox, type) {
 
         const data = await response.json();
 
-        if (input.value.trim() !== query) {
+        // Ignore outdated results and results for an unfocused input.
+        if (
+            input.value.trim() !== query ||
+            document.activeElement !== input
+        ) {
             return;
         }
 
@@ -252,7 +387,6 @@ async function findLocations(input, suggestionBox, type) {
         const heading = document.createElement("p");
         heading.className = "suggestion-heading";
         heading.textContent = "Select your location:";
-
         suggestionBox.appendChild(heading);
 
         data.features.forEach(feature => {
@@ -279,17 +413,15 @@ async function findLocations(input, suggestionBox, type) {
             option.className = "suggestion-option";
             option.textContent = locationName;
 
+            // Keep the input focused until the user selects an option.
+            option.addEventListener("mousedown", event => {
+                event.preventDefault();
+            });
+
             option.addEventListener("click", () => {
 
                 input.value = locationName;
-
                 suggestionBox.replaceChildren();
-
-                const selected = document.createElement("p");
-                selected.className = "selected-location";
-                selected.textContent = "✓ Location selected";
-
-                suggestionBox.appendChild(selected);
 
             });
 
@@ -301,7 +433,10 @@ async function findLocations(input, suggestionBox, type) {
 
         if (error.name !== "AbortError") {
 
-            suggestionBox.textContent = "Unable to load suggestions.";
+            if (document.activeElement === input) {
+                suggestionBox.textContent =
+                    "Unable to load suggestions.";
+            }
 
             console.error("Location search error:", error);
 
@@ -316,48 +451,137 @@ async function findLocations(input, suggestionBox, type) {
 // 8. AUTOCOMPLETE INPUT EVENTS
 // ==========================================
 
-startInput.addEventListener("input", function () {
+function scheduleLocationSearch(input, suggestionBox, type) {
 
-    clearTimeout(startTimer);
+    const isStart = type === "start";
 
-    if (startController) {
-        startController.abort();
+    if (isStart) {
+        clearTimeout(startTimer);
+
+        if (startController) {
+            startController.abort();
+        }
+    } else {
+        clearTimeout(destinationTimer);
+
+        if (destinationController) {
+            destinationController.abort();
+        }
     }
 
-    startSuggestions.replaceChildren();
+    suggestionBox.replaceChildren();
 
-    startTimer = setTimeout(() => {
+    if (
+        document.activeElement !== input ||
+        input.value.trim().length < 2
+    ) {
+        return;
+    }
 
-        findLocations(
-            startInput,
-            startSuggestions,
-            "start"
-        );
+    const newTimer = setTimeout(() => {
+
+        findLocations(input, suggestionBox, type);
 
     }, 400);
+
+    if (isStart) {
+        startTimer = newTimer;
+    } else {
+        destinationTimer = newTimer;
+    }
+
+}
+
+
+// Starting location events.
+
+startInput.addEventListener("input", () => {
+
+    scheduleLocationSearch(
+        startInput,
+        startSuggestions,
+        "start"
+    );
+
+});
+
+startInput.addEventListener("focus", () => {
+
+    scheduleLocationSearch(
+        startInput,
+        startSuggestions,
+        "start"
+    );
 
 });
 
 
-destinationInput.addEventListener("input", function () {
+// Destination events.
 
-    clearTimeout(destinationTimer);
+destinationInput.addEventListener("input", () => {
 
-    if (destinationController) {
-        destinationController.abort();
+    scheduleLocationSearch(
+        destinationInput,
+        destinationSuggestions,
+        "destination"
+    );
+
+});
+
+destinationInput.addEventListener("focus", () => {
+
+    scheduleLocationSearch(
+        destinationInput,
+        destinationSuggestions,
+        "destination"
+    );
+
+});
+
+
+// Hide suggestions when the user leaves an input.
+
+function hideLocationSuggestions(input, suggestionBox, type) {
+
+    if (type === "start") {
+
+        clearTimeout(startTimer);
+
+        if (startController) {
+            startController.abort();
+        }
+
+    } else {
+
+        clearTimeout(destinationTimer);
+
+        if (destinationController) {
+            destinationController.abort();
+        }
+
     }
 
-    destinationSuggestions.replaceChildren();
+    suggestionBox.replaceChildren();
 
-    destinationTimer = setTimeout(() => {
+}
 
-        findLocations(
-            destinationInput,
-            destinationSuggestions,
-            "destination"
-        );
+startInput.addEventListener("blur", () => {
 
-    }, 400);
+    hideLocationSuggestions(
+        startInput,
+        startSuggestions,
+        "start"
+    );
+
+});
+
+destinationInput.addEventListener("blur", () => {
+
+    hideLocationSuggestions(
+        destinationInput,
+        destinationSuggestions,
+        "destination"
+    );
 
 });
 
@@ -391,6 +615,7 @@ startInput.addEventListener("keydown", function (event) {
 
 });
 
+
 destinationInput.addEventListener("keydown", function (event) {
 
     if (event.key === "Enter") {
@@ -418,9 +643,12 @@ function showMessage(message) {
     const paragraph = document.createElement("p");
     paragraph.textContent = message;
 
-    results.append(heading, paragraph);
+    results.appendChild(heading);
+    results.appendChild(paragraph);
 
 }
+
+
 // ==========================================
 // 11. DRAW METRO ROUTE / TRANSFER LEGS
 // ==========================================
@@ -487,11 +715,14 @@ async function drawMetroLeg(metroLeg, lineColor) {
     ]);
 
     const metroLine = L.polyline(coordinates, {
-        color: lineColor,
+        color: lineColor === "#2563eb" ? "#35d9ff" : "#a66cff",
         weight: 7,
-        opacity: 0.95,
+        opacity: 0.98,
         lineCap: "round",
-        lineJoin: "round"
+        lineJoin: "round",
+        className: lineColor === "#2563eb"
+            ? "animated-route-line route-cyan"
+            : "animated-route-line route-purple"
     }).addTo(map);
 
     routeLayers.push(metroLine);
@@ -531,10 +762,120 @@ async function drawMetroLeg(metroLeg, lineColor) {
 }
 
 
-// Draw a direct Metro journey.
-async function drawMetroRoute(metroJourney) {
+// Draw one Bus journey leg on the map.
+async function drawBusLeg(busLeg, lineColor) {
 
-    const line = await drawMetroLeg(metroJourney, "#e11d48");
+    const response = await fetch(
+        `${API_BASE}/api/transit/trip-stops`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                transport: "bus",
+                trip_id: busLeg.trip_id
+            })
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.trip || !data.trip.stops) {
+        throw new Error(
+            data.error || "Unable to load Bus stop sequence."
+        );
+    }
+
+    const allStops = data.trip.stops;
+
+    const originIndex = allStops.findIndex(
+        stop => stop.stop_id === busLeg.origin_stop_id
+    );
+
+    const destinationIndex = allStops.findIndex(
+        stop => stop.stop_id === busLeg.destination_stop_id
+    );
+
+    if (
+        originIndex === -1 ||
+        destinationIndex === -1 ||
+        originIndex >= destinationIndex
+    ) {
+        throw new Error("Bus stop sequence could not be matched.");
+    }
+
+    const journeyStops = allStops.slice(
+        originIndex,
+        destinationIndex + 1
+    );
+
+    const validStops = journeyStops.filter(stop =>
+        Number.isFinite(Number(stop.latitude)) &&
+        Number.isFinite(Number(stop.longitude))
+    );
+
+    if (validStops.length < 2) {
+        throw new Error("Bus stop coordinates are unavailable.");
+    }
+
+    const coordinates = validStops.map(stop => [
+        Number(stop.latitude),
+        Number(stop.longitude)
+    ]);
+
+    const busLine = L.polyline(coordinates, {
+        color: lineColor === "#2563eb" ? "#35d9ff" : "#a66cff",
+        weight: 7,
+        opacity: 0.98,
+        lineCap: "round",
+        lineJoin: "round",
+        className: lineColor === "#2563eb"
+            ? "animated-route-line route-cyan"
+            : "animated-route-line route-purple"
+    }).addTo(map);
+
+    routeLayers.push(busLine);
+
+    validStops.forEach((stop, index) => {
+
+        const isEndpoint =
+            index === 0 || index === validStops.length - 1;
+
+        const marker = L.circleMarker(
+            [
+                Number(stop.latitude),
+                Number(stop.longitude)
+            ],
+            {
+                radius: isEndpoint ? 8 : 5,
+                color: lineColor,
+                fillColor: "#ffffff",
+                fillOpacity: 1,
+                weight: 3
+            }
+        ).addTo(map);
+
+        marker.bindTooltip(stop.stop_name);
+
+        markers.push(marker);
+
+    });
+
+    return busLine;
+}
+
+
+// ==========================================
+// 12. DRAW DIRECT BUS ROUTE
+// ==========================================
+
+async function drawBusRoute(busJourney) {
+
+    const line = await drawBusLeg(
+        busJourney,
+        "#0d9488"
+    );
 
     map.fitBounds(line.getBounds(), {
         padding: [40, 40]
@@ -543,24 +884,25 @@ async function drawMetroRoute(metroJourney) {
 }
 
 
-// Draw both legs of a one-transfer journey.
-async function drawMetroTransferRoute(journey) {
+// ==========================================
+// 13. DRAW BUS TRANSFER ROUTE
+// ==========================================
+
+async function drawBusTransferRoute(journey) {
 
     if (!journey.legs || journey.legs.length !== 2) {
-        throw new Error("The two Metro journey legs were not received.");
+        throw new Error("The two Bus journey legs were not received.");
     }
 
     const firstLeg = journey.legs[0];
     const secondLeg = journey.legs[1];
 
-    // First leg: Red.
-    const firstLine = await drawMetroLeg(
+    const firstLine = await drawBusLeg(
         firstLeg,
-        "#e11d48"
+        "#0d9488"
     );
 
-    // Second leg: Blue.
-    const secondLine = await drawMetroLeg(
+    const secondLine = await drawBusLeg(
         secondLeg,
         "#2563eb"
     );
@@ -578,6 +920,54 @@ async function drawMetroTransferRoute(journey) {
 
 
 // ==========================================
+// 14. DRAW DIRECT METRO ROUTE
+// ==========================================
+
+async function drawMetroRoute(metroJourney) {
+
+    const line = await drawMetroLeg(metroJourney, "#e11d48");
+
+    map.fitBounds(line.getBounds(), {
+        padding: [40, 40]
+    });
+
+}
+
+
+// ==========================================
+// 15. DRAW METRO TRANSFER ROUTE
+// ==========================================
+
+async function drawMetroTransferRoute(journey) {
+
+    if (!journey.legs || journey.legs.length !== 2) {
+        throw new Error("The two Metro journey legs were not received.");
+    }
+
+    const firstLeg = journey.legs[0];
+    const secondLeg = journey.legs[1];
+
+    const firstLine = await drawMetroLeg(
+        firstLeg,
+        "#e11d48"
+    );
+
+    const secondLine = await drawMetroLeg(
+        secondLeg,
+        "#2563eb"
+    );
+
+    const combinedBounds = L.featureGroup([
+        firstLine,
+        secondLine
+    ]);
+
+    map.fitBounds(combinedBounds.getBounds(), {
+        padding: [40, 40]
+    });
+
+}
+// ==========================================
 // 12. DIRECT METRO JOURNEY CARD
 // ==========================================
 
@@ -587,14 +977,10 @@ function createMetroJourneyCard(metroJourney, index) {
     card.className = "route-card";
 
     const title = document.createElement("h3");
-
-    title.textContent =
-        metroJourney.route_name || "Metro Journey";
+    title.textContent = metroJourney.route_name || "Metro Journey";
 
     const line = document.createElement("p");
-
-    line.textContent =
-        "Line: " + (metroJourney.route_id || "Metro");
+    line.textContent = "Line: " + (metroJourney.route_id || "Metro");
 
     const times = document.createElement("div");
     times.className = "route-details";
@@ -602,8 +988,7 @@ function createMetroJourneyCard(metroJourney, index) {
     const departureBox = document.createElement("div");
 
     const departureValue = document.createElement("h2");
-    departureValue.textContent =
-        metroJourney.departure_time || "--:--";
+    departureValue.textContent = metroJourney.departure_time || "--:--";
 
     const departureLabel = document.createElement("p");
     departureLabel.textContent = "Departure";
@@ -613,8 +998,7 @@ function createMetroJourneyCard(metroJourney, index) {
     const arrivalBox = document.createElement("div");
 
     const arrivalValue = document.createElement("h2");
-    arrivalValue.textContent =
-        metroJourney.arrival_time || "--:--";
+    arrivalValue.textContent = metroJourney.arrival_time || "--:--";
 
     const arrivalLabel = document.createElement("p");
     arrivalLabel.textContent = "Arrival";
@@ -624,32 +1008,23 @@ function createMetroJourneyCard(metroJourney, index) {
     times.append(departureBox, arrivalBox);
 
     const duration = document.createElement("p");
-
     duration.textContent =
         "Estimated journey: " +
-        Number(metroJourney.duration_minutes).toFixed(1) +
-        " minutes";
+        formatDuration(metroJourney.duration_minutes);
 
     const stops = document.createElement("p");
-
     stops.textContent =
-        "Stops: " +
-        (metroJourney.stops_count ?? "Not available");
+        "Stops: " + (metroJourney.stops_count ?? "Not available");
 
     const platform = document.createElement("p");
-
     platform.textContent =
-        "Platform: " +
-        (metroJourney.origin_platform_id || "Not specified");
+        "Platform: " + (metroJourney.origin_platform_id || "Not specified");
 
     const headsign = document.createElement("p");
-
     headsign.textContent =
-        "Train destination: " +
-        (metroJourney.trip_headsign || "Not specified");
+        "Train destination: " + (metroJourney.trip_headsign || "Not specified");
 
     const selectionText = document.createElement("p");
-
     selectionText.className = "selection-text";
     selectionText.textContent = "Click to show this journey on the map";
 
@@ -665,7 +1040,6 @@ function createMetroJourneyCard(metroJourney, index) {
     );
 
     return card;
-
 }
 
 
@@ -714,14 +1088,12 @@ function createMetroTransferCard(journey) {
     const duration = document.createElement("p");
     duration.textContent =
         "Total journey: " +
-        Number(journey.duration_minutes).toFixed(1) +
-        " minutes";
+        formatDuration(journey.duration_minutes);
 
     const wait = document.createElement("p");
     wait.textContent =
         "Estimated transfer waiting time: " +
-        Number(journey.transfer_wait_minutes || 0).toFixed(1) +
-        " minutes";
+        formatDuration(journey.transfer_wait_minutes || 0);
 
     const legHeading = document.createElement("h4");
     legHeading.textContent = "Journey details";
@@ -757,12 +1129,560 @@ function createMetroTransferCard(journey) {
     );
 
     return card;
+}
+
+
+// ==========================================
+// 14. BUS JOURNEY CARDS
+// ==========================================
+
+function createBusJourneyCard(journey) {
+
+    const card = document.createElement("div");
+    card.className = "route-card";
+
+    const title = document.createElement("h3");
+    title.textContent =
+        "Bus " + (journey.bus_number || journey.route_id);
+
+    const route = document.createElement("p");
+    route.textContent =
+        journey.origin + " → " + journey.destination;
+
+    const stops = document.createElement("p");
+    stops.textContent = "Stops: " + journey.stops_count;
+
+    const duration = document.createElement("p");
+    if (journey.duration_minutes !== undefined && journey.duration_minutes !== null) {
+        duration.textContent =
+            "Estimated journey: " + formatDuration(journey.duration_minutes);
+    }
+
+    const selection = document.createElement("p");
+    selection.className = "selection-text";
+    selection.textContent = "Click to show this bus route on the map";
+
+    card.append(title, route, stops);
+
+    if (duration.textContent) {
+        card.appendChild(duration);
+    }
+
+    card.appendChild(selection);
+
+    return card;
+}
+
+
+// ==========================================
+// 15. BUS TRANSFER CARD
+// ==========================================
+
+function createBusTransferCard(journey) {
+
+    const card = document.createElement("div");
+    card.className = "route-card";
+
+    const title = document.createElement("h3");
+    title.textContent = "Bus Journey – 1 Interchange";
+
+    const buses = document.createElement("p");
+    buses.textContent =
+        "Buses: " + (journey.bus_numbers || []).join(" → ");
+
+    const route = document.createElement("p");
+    route.textContent =
+        journey.origin + " → " + journey.destination;
+
+    const interchange = document.createElement("p");
+    interchange.textContent =
+        "Change bus at: " + (journey.interchange || "Interchange stop");
+
+    const stops = document.createElement("p");
+    stops.textContent =
+        "Total stops: " + (journey.stops_count ?? "Not available");
+
+    const duration = document.createElement("p");
+    if (journey.duration_minutes !== undefined && journey.duration_minutes !== null) {
+        duration.textContent =
+            "Total journey: " + formatDuration(journey.duration_minutes);
+    }
+
+    const selection = document.createElement("p");
+    selection.className = "selection-text";
+    selection.textContent = "Click to show this journey on the map";
+
+    card.append(
+        title,
+        buses,
+        route,
+        interchange,
+        stops
+    );
+
+    if (duration.textContent) {
+        card.appendChild(duration);
+    }
+
+    card.appendChild(selection);
+
+    return card;
+}
+
+
+// ==========================================
+// 16. SEARCH BUS JOURNEYS
+// ==========================================
+
+async function searchBus(start, destination) {
+
+    searchButton.disabled = true;
+    searchButton.textContent = "Finding Bus Routes...";
+
+    clearOldRoutes();
+    hideMap();
+
+    results.textContent = "Checking direct Bus routes...";
+
+    try {
+
+        const requestOptions = {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                origin: start,
+                destination: destination
+            })
+        };
+
+        // STEP 1: Search direct Bus routes first.
+
+        const directResponse = await fetch(
+            `${API_BASE}/api/transit/bus-journeys`,
+            requestOptions
+        );
+
+        const directData = await directResponse.json();
+        console.log("DIRECT RESPONSE:", directData);
+
+        if (!directResponse.ok) {
+            throw new Error(
+                directData.error || "Direct Bus search failed."
+            );
+        }
+
+        let journeys = directData.journeys || [];
+        let isTransfer = false;
+        let dataNote = "";
+
+        // STEP 2: Search transfers only if direct routes are unavailable.
+
+        if (journeys.length === 0) {
+
+            results.textContent =
+                "No direct Bus route found. Checking interchange routes...";
+
+            const transferResponse = await fetch(
+                `${API_BASE}/api/transit/bus-transfer-journeys`,
+                requestOptions
+            );
+
+            const transferData = await transferResponse.json();
+            console.log("TRANSFER RESPONSE:", transferData);
+
+            if (!transferResponse.ok) {
+                throw new Error(
+                    transferData.error || "Bus transfer search failed."
+                );
+            }
+
+            journeys = transferData.journeys || [];
+            isTransfer = true;
+            dataNote = transferData.data_note || "";
+        }
+
+        // STEP 3: Remove duplicate Bus routes.
+
+        const uniqueJourneys = new Map();
+
+        journeys.forEach(journey => {
+
+            let key;
+
+            if (isTransfer) {
+
+                key = (journey.bus_numbers || [])
+                    .map(bus => String(bus).trim().toUpperCase())
+                    .join("|");
+
+            } else {
+
+                key = String(
+                    journey.bus_number || journey.route_id || ""
+                ).trim().toUpperCase();
+
+            }
+
+            if (key && !uniqueJourneys.has(key)) {
+                uniqueJourneys.set(key, journey);
+            }
+
+        });
+
+        const finalJourneys = Array.from(
+            uniqueJourneys.values()
+        );
+
+        // STEP 4: Display results.
+
+        results.replaceChildren();
+
+        const heading = document.createElement("h2");
+
+        heading.textContent = isTransfer
+            ? "Bus Journeys with One Interchange"
+            : "Direct Bus Routes";
+
+        const journeyText = document.createElement("p");
+        journeyText.className = "journey-text";
+        journeyText.textContent = start + " → " + destination;
+
+        results.append(heading, journeyText);
+
+        // STEP 5: Handle empty results.
+
+        if (finalJourneys.length === 0) {
+
+            const emptyMessage = document.createElement("p");
+
+            emptyMessage.textContent =
+                "No direct or one-interchange Bus journeys were found.";
+
+            results.appendChild(emptyMessage);
+            hideMap();
+
+            return;
+        }
+
+        const count = document.createElement("p");
+
+        count.textContent = isTransfer
+            ? finalJourneys.length + " possible interchange journeys found"
+            : finalJourneys.length + " direct Bus routes found";
+
+        results.appendChild(count);
+
+        // STEP 6: Show transfer-data warning.
+
+        if (isTransfer && dataNote) {
+
+            const note = document.createElement("p");
+
+            note.textContent = dataNote;
+            note.style.fontSize = "13px";
+            note.style.color = "#64748b";
+            note.style.marginTop = "12px";
+
+            results.appendChild(note);
+        }
+
+        // STEP 7: Create Bus journey cards.
+
+        const busCards = [];
+
+        finalJourneys.forEach((journey, index) => {
+
+            const card = isTransfer
+                ? createBusTransferCard(journey)
+                : createBusJourneyCard(journey);
+
+            results.appendChild(card);
+            busCards.push(card);
+
+            card.addEventListener("click", async function () {
+
+                busCards.forEach((otherCard, cardIndex) => {
+
+                    otherCard.classList.toggle(
+                        "selected",
+                        cardIndex === index
+                    );
+
+                    const selection =
+                        otherCard.querySelector(".selection-text");
+
+                    if (selection) {
+                        selection.textContent =
+                            cardIndex === index
+                                ? "✓ Selected Bus journey"
+                                : "Click to show this journey on the map";
+                    }
+
+                });
+
+                clearOldRoutes();
+                showMap();
+
+                try {
+
+                    if (isTransfer) {
+                        await drawBusTransferRoute(journey);
+                    } else {
+                        await drawBusRoute(journey);
+                    }
+
+                } catch (mapError) {
+
+                    console.error("Bus map error:", mapError);
+
+                    const errorMessage =
+                        document.createElement("p");
+
+                    errorMessage.textContent =
+                        "Journey found, but map drawing failed: " +
+                        mapError.message;
+
+                    errorMessage.style.color = "#be123c";
+
+                    results.appendChild(errorMessage);
+                }
+
+            });
+
+        });
+
+        // STEP 8: Automatically select the first journey.
+
+        if (busCards.length > 0) {
+            busCards[0].click();
+        }
+
+    } catch (error) {
+
+        hideMap();
+
+        showMessage("Bus search error: " + error.message);
+
+        console.error("Bus search error:", error);
+
+    } finally {
+
+        searchButton.disabled = false;
+        searchButton.textContent = "Search Routes";
+
+    }
 
 }
 
 
 // ==========================================
-// 14. SEARCH METRO JOURNEYS
+// 17. DRAW BUS + METRO COMBINED ROUTE
+// ==========================================
+
+async function drawBusMetroRoute(journey) {
+
+    if (!journey.bus_leg || !journey.metro_leg) {
+        throw new Error("Bus or Metro journey details are missing.");
+    }
+
+    const busLine = await drawBusLeg(
+        journey.bus_leg,
+        "#0d9488"
+    );
+
+    const metroLine = await drawMetroLeg(
+        journey.metro_leg,
+        "#e11d48"
+    );
+
+    const combinedBounds = L.featureGroup([
+        busLine,
+        metroLine
+    ]);
+
+    map.fitBounds(combinedBounds.getBounds(), {
+        padding: [40, 40]
+    });
+}
+// ==========================================
+// 18. OPTIMIZED NEAREST METRO STATION RESOLVER
+// ==========================================
+
+async function resolveNearestMetroStation(placeName) {
+
+    const cleanedName = placeName.trim();
+
+    // Skip geocoding when the user enters a known Metro station.
+    const normalizedName = normalizeMetroStationName(cleanedName);
+
+    const knownStationKeys = new Set([
+        "miyapur", "miyapurmetro",
+        "jntuh", "jntu",
+        "kphb", "kphbcolony",
+        "kukatpally",
+        "ameerpet", "ameerpetmetro",
+        "srnagar", "erragadda",
+        "bharatnagar", "bharatnagara",
+        "moosapet", "musapet",
+        "newmarket", "malakpet",
+        "mgbusstation",
+        "lbnagar", "lbnagara", "lbnagarstation",
+        "hiteccity", "hitechcity", "hiteccitymetro"
+    ]);
+
+    const stationKey = cleanedName
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+
+    if (knownStationKeys.has(stationKey)) {
+        return normalizedName;
+    }
+
+    // Reuse GPS coordinates if the starting point came from GPS.
+    let latitude;
+    let longitude;
+
+    if (
+        currentUserLocation &&
+        cleanedName === startInput.value.trim()
+    ) {
+
+        latitude = currentUserLocation.latitude;
+        longitude = currentUserLocation.longitude;
+
+    } else {
+
+        // Geocode the entered address.
+        const url = new URL("https://photon.komoot.io/api/");
+
+        url.searchParams.set("q", cleanedName);
+        url.searchParams.set("lat", "17.3850");
+        url.searchParams.set("lon", "78.4867");
+        url.searchParams.set("limit", "1");
+
+        const geoController = new AbortController();
+
+        const geoTimeout = setTimeout(() => {
+            geoController.abort();
+        }, 9000);
+
+        let geoResponse;
+
+        try {
+
+            geoResponse = await fetch(url, {
+                signal: geoController.signal
+            });
+
+        } catch (error) {
+
+            if (error.name === "AbortError") {
+                throw new Error(
+                    "Location lookup timed out for " +
+                    cleanedName +
+                    ". Please select the location from suggestions."
+                );
+            }
+
+            throw error;
+
+        } finally {
+
+            clearTimeout(geoTimeout);
+
+        }
+
+        if (!geoResponse.ok) {
+            throw new Error("Unable to locate " + cleanedName);
+        }
+
+        const geoData = await geoResponse.json();
+
+        const coordinates =
+            geoData.features?.[0]?.geometry?.coordinates;
+
+        if (!coordinates) {
+            throw new Error("Location not found: " + cleanedName);
+        }
+
+        [longitude, latitude] = coordinates;
+
+    }
+
+    // Find the nearest Metro station using the backend.
+    const nearbyController = new AbortController();
+
+    const nearbyTimeout = setTimeout(() => {
+        nearbyController.abort();
+    }, 9000);
+
+    let nearbyResponse;
+
+    try {
+
+        nearbyResponse = await fetch(
+            `${API_BASE}/api/transit/nearby`,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                signal: nearbyController.signal,
+
+                body: JSON.stringify({
+                    latitude,
+                    longitude,
+                    transport: "metro",
+                    radius_km: 10,
+                    limit: 1
+                })
+            }
+        );
+
+    } catch (error) {
+
+        if (error.name === "AbortError") {
+            throw new Error(
+                "Nearest Metro search timed out. Please try again."
+            );
+        }
+
+        throw error;
+
+    } finally {
+
+        clearTimeout(nearbyTimeout);
+
+    }
+
+    const nearbyData = await nearbyResponse.json();
+
+    if (!nearbyResponse.ok) {
+        throw new Error(
+            nearbyData.error || "Nearby Metro search failed."
+        );
+    }
+
+    const nearestStation = nearbyData.stops?.[0];
+
+    if (!nearestStation) {
+        throw new Error(
+            "No Metro station found within 10 km of " + cleanedName
+        );
+    }
+
+    return nearestStation.stop_name;
+
+}
+
+
+// ==========================================
+// 19. METRO SEARCH
+// DIRECT METRO → METRO INTERCHANGE → BUS + METRO
 // ==========================================
 
 async function searchMetro(start, destination) {
@@ -773,14 +1693,293 @@ async function searchMetro(start, destination) {
     clearOldRoutes();
     hideMap();
 
-    results.textContent = "Checking the Metro timetable...";
+    results.textContent = "Checking Bus + Metro and Metro connections...";
 
     try {
 
-        const metroOrigin = normalizeMetroStationName(start);
-        const metroDestination = normalizeMetroStationName(destination);
+        // Resolve the destination first. The origin may be far from Metro
+        // (for example Patancheru), so that must NOT stop Bus + Metro fallback.
+        const metroDestination = await resolveNearestMetroStation(destination);
 
-        // First, search for direct Metro journeys.
+        let metroOrigin = null;
+        let originMetroResolutionError = null;
+
+        try {
+            metroOrigin = await resolveNearestMetroStation(start);
+        } catch (error) {
+            if (
+                String(error.message || "").includes("No Metro station found within 10 km")
+            ) {
+                originMetroResolutionError = error;
+                console.info(
+                    "No Metro near origin; trying Bus + Metro fallback:",
+                    error.message
+                );
+            } else {
+                throw error;
+            }
+        }
+
+        console.log("Resolved Metro origin:", metroOrigin || "No nearby Metro; Bus fallback required");
+        console.log("Resolved Metro destination:", metroDestination);
+
+        // Only skip the Bus leg when the user entered an actual Metro station.
+        const normalizeName = value =>
+            String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+        const knownMetroStationNames = new Set([
+            "miyapur",
+            "jntu",
+            "jntucollege",
+            "kphb",
+            "kphbcolony",
+            "kukatpally",
+            "ameerpet",
+            "srnagar",
+            "erragadda",
+            "bharatnagar",
+            "moosapet",
+            "musapet",
+            "newmarket",
+            "malakpet",
+            "mgbusstation",
+            "lbnagar",
+            "hiteccity",
+            "hitechcity"
+        ]);
+
+        const enteredOriginKey = normalizeName(start);
+        const originIsMetroStation =
+            Boolean(metroOrigin) && knownMetroStationNames.has(enteredOriginKey);
+
+        // For localities such as BN Reddy, first look for a Bus to the
+        // nearest Metro station, even if a Metro journey exists afterwards.
+        if (!originIsMetroStation) {
+
+            results.textContent =
+                "Finding the best Bus connection to " +
+                metroOrigin +
+                "...";
+
+            try {
+
+                const busMetroResponse = await fetch(
+                    `${API_BASE}/api/transit/bus-metro-recommendation`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            origin: start,
+                            destination: metroDestination
+                        })
+                    }
+                );
+
+                const busMetroData = await busMetroResponse.json();
+                console.log("BUS + METRO RESPONSE:", busMetroData);
+
+                if (!busMetroResponse.ok) {
+                    throw new Error(
+                        busMetroData.error ||
+                        "Bus + Metro recommendation request failed."
+                    );
+                }
+
+                const journey = busMetroData.journey;
+
+                if (
+                    journey &&
+                    journey.bus_leg &&
+                    journey.metro_leg
+                ) {
+
+                    results.replaceChildren();
+
+                    const heading = document.createElement("h2");
+                    heading.textContent = "Bus + Metro Journey";
+
+                    const message = document.createElement("p");
+                    message.textContent =
+                        "Take a bus from your starting area to the interchange, then continue by Metro.";
+
+                    const bus = document.createElement("p");
+                    bus.textContent =
+                        "🚌 Bus " +
+                        (
+                            journey.bus_leg.bus_number ||
+                            journey.bus_leg.route_name ||
+                            journey.bus_leg.route_id ||
+                            "Route"
+                        ) +
+                        ": " +
+                        (
+                            journey.bus_leg.origin_stop_name ||
+                            start
+                        ) +
+                        " → " +
+                        (
+                            journey.bus_leg.destination_stop_name ||
+                            journey.interchange_station ||
+                            metroOrigin
+                        );
+
+                    const interchange = document.createElement("p");
+                    interchange.textContent =
+                        "Interchange: " +
+                        (
+                            journey.interchange_station ||
+                            journey.bus_leg.destination_stop_name ||
+                            metroOrigin
+                        );
+
+                    const metro = document.createElement("p");
+                    metro.textContent =
+                        "🚇 Metro: " +
+                        (
+                            journey.metro_leg.origin_station_name ||
+                            journey.interchange_station ||
+                            journey.metro_leg.origin_platform_id ||
+                            metroOrigin
+                        ) +
+                        " → " +
+                        (
+                            journey.metro_leg.destination_station_name ||
+                            metroDestination
+                        );
+
+                    const card = document.createElement("div");
+                    card.className = "route-card";
+                    card.append(bus, interchange, metro);
+
+                    results.append(heading, message, card);
+
+                    card.addEventListener("click", async () => {
+
+                        clearOldRoutes();
+                        showMap();
+
+                        try {
+                            await drawBusMetroRoute(journey);
+                        } catch (mapError) {
+                            console.error(
+                                "Bus + Metro map error:",
+                                mapError
+                            );
+                            showMessage(
+                                "Bus + Metro journey was found, but the map could not draw both legs: " +
+                                mapError.message
+                            );
+                        }
+
+                    });
+
+                    card.click();
+                    return;
+                }
+
+                console.warn(
+                    "No Bus + Metro journey was returned. Trying Metro-only options next."
+                );
+
+            } catch (busMetroError) {
+
+                // A missing Bus alternative should not prevent the user
+                // from seeing any available Metro journey.
+                console.warn(
+                    "Bus + Metro lookup failed:",
+                    busMetroError
+                );
+
+            }
+        }
+
+        // If the origin has no nearby Metro station and the Bus + Metro
+        // fallback did not find a connection, do not call Metro APIs with null.
+        if (!metroOrigin) {
+            showMessage(
+                "No Metro station is within 10 km of the starting location, and no Bus + Metro connection was found in the available timetable."
+            );
+            hideMap();
+            return;
+        }
+
+        // Display Metro journeys and draw the selected route.
+        function displayMetroJourneys(journeys, isTransfer, dataNote) {
+
+            results.replaceChildren();
+
+            const heading = document.createElement("h2");
+            heading.textContent = isTransfer
+                ? "Metro Journey with Interchange"
+                : "Direct Metro Journey";
+
+            const journeyText = document.createElement("p");
+            journeyText.textContent =
+                metroOrigin + " → " + metroDestination;
+
+            results.append(heading, journeyText);
+
+            const cards = [];
+
+            journeys.forEach((journey, index) => {
+
+                const card = isTransfer
+                    ? createMetroTransferCard(journey)
+                    : createMetroJourneyCard(journey, index);
+
+                results.appendChild(card);
+                cards.push(card);
+
+                card.addEventListener("click", async function () {
+
+                    cards.forEach((otherCard, cardIndex) => {
+                        otherCard.classList.toggle(
+                            "selected",
+                            cardIndex === index
+                        );
+                    });
+
+                    clearOldRoutes();
+                    showMap();
+
+                    try {
+                        if (isTransfer) {
+                            await drawMetroTransferRoute(journey);
+                        } else {
+                            await drawMetroRoute(journey);
+                        }
+                    } catch (mapError) {
+
+                        console.error("Metro map error:", mapError);
+
+                        const errorNote = document.createElement("p");
+                        errorNote.textContent =
+                            "Metro route found, but map drawing failed: " +
+                            mapError.message;
+
+                        results.appendChild(errorNote);
+                    }
+
+                });
+
+            });
+
+            if (dataNote) {
+                const note = document.createElement("p");
+                note.textContent = dataNote;
+                note.style.fontSize = "13px";
+                note.style.color = "#64748b";
+                results.appendChild(note);
+            }
+
+            if (cards.length > 0) {
+                cards[0].click();
+            }
+        }
+
+        // STEP 1: Search direct Metro.
         const directResponse = await fetch(
             `${API_BASE}/api/transit/metro-journeys`,
             {
@@ -796,178 +1995,81 @@ async function searchMetro(start, destination) {
         );
 
         const directData = await directResponse.json();
+        console.log("DIRECT RESPONSE:", directData);
 
         if (!directResponse.ok) {
             throw new Error(
-                directData.error || "Metro journey search failed."
+                directData.error || "Metro search failed."
             );
         }
 
-        let journeys = directData.journeys || [];
-        let isTransferJourney = false;
-        let dataNote = directData.data_note || "";
+        const directJourneys = directData.journeys || [];
 
-        // If no direct journey exists, search for one transfer.
-        if (journeys.length === 0) {
-
-            results.textContent =
-                "No direct Metro journey found. Checking interchange routes...";
-
-            const transferResponse = await fetch(
-                `${API_BASE}/api/transit/metro-transfer-journeys`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        origin: metroOrigin,
-                        destination: metroDestination
-                    })
-                }
+        if (directJourneys.length > 0) {
+            displayMetroJourneys(
+                directJourneys,
+                false,
+                directData.data_note || ""
             );
-
-            const transferData = await transferResponse.json();
-
-            if (!transferResponse.ok) {
-                throw new Error(
-                    transferData.error || "Metro transfer search failed."
-                );
-            }
-
-            journeys = transferData.journeys || [];
-            isTransferJourney = true;
-            dataNote = transferData.data_note || "";
-
-        }
-
-        results.replaceChildren();
-
-        const heading = document.createElement("h2");
-
-        heading.textContent = isTransferJourney
-            ? "Metro Journeys with Interchange"
-            : "Direct Metro Journeys";
-
-        const journeyText = document.createElement("p");
-        journeyText.className = "journey-text";
-        journeyText.textContent =
-            metroOrigin + " → " + metroDestination;
-
-        const modeHeading = document.createElement("p");
-        modeHeading.textContent = "Travel Mode: Metro";
-        modeHeading.style.marginBottom = "15px";
-        modeHeading.style.color = "#0d9488";
-        modeHeading.style.fontWeight = "bold";
-
-        results.append(heading, journeyText, modeHeading);
-
-        if (journeys.length === 0) {
-
-            const emptyMessage = document.createElement("p");
-
-            emptyMessage.textContent =
-                "No Metro journeys were found for these stations.";
-
-            results.appendChild(emptyMessage);
-
-            hideMap();
             return;
-
         }
 
-        const count = document.createElement("p");
+        // STEP 2: Search Metro interchange.
+        results.textContent =
+            "No direct Metro route. Checking Metro interchange routes...";
 
-        count.textContent =
-            journeys.length +
-            (isTransferJourney
-                ? " one-transfer journeys found"
-                : " direct journeys found");
+        const transferResponse = await fetch(
+            `${API_BASE}/api/transit/metro-transfer-journeys`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    origin: metroOrigin,
+                    destination: metroDestination
+                })
+            }
+        );
 
-        results.appendChild(count);
+        const transferData = await transferResponse.json();
+            console.log("TRANSFER RESPONSE:", transferData);
 
-        const metroCards = [];
-
-        journeys.forEach((metroJourney, index) => {
-
-            const card = isTransferJourney
-                ? createMetroTransferCard(metroJourney)
-                : createMetroJourneyCard(metroJourney, index);
-
-            results.appendChild(card);
-            metroCards.push(card);
-
-            card.addEventListener("click", async function () {
-
-                metroCards.forEach((otherCard, cardIndex) => {
-
-                    otherCard.classList.toggle(
-                        "selected",
-                        cardIndex === index
-                    );
-
-                    const text = otherCard.querySelector(".selection-text");
-
-                    text.textContent =
-                        cardIndex === index
-                            ? "✓ Selected Metro journey"
-                            : "Click to show this journey on the map";
-
-                });
-
-                clearOldRoutes();
-                showMap();
-
-                try {
-
-                    if (isTransferJourney) {
-                        await drawMetroTransferRoute(metroJourney);
-                    } else {
-                        await drawMetroRoute(metroJourney);
-                    }
-
-                } catch (mapError) {
-
-                    console.error("Metro map error:", mapError);
-
-                    const errorNote = document.createElement("p");
-
-                    errorNote.textContent =
-                        "Metro journey found, but the map could not be drawn: " +
-                        mapError.message;
-
-                    errorNote.style.color = "#be123c";
-                    results.appendChild(errorNote);
-
-                }
-
-            });
-
-        });
-
-        if (dataNote) {
-
-            const note = document.createElement("p");
-
-            note.textContent = dataNote;
-            note.style.fontSize = "13px";
-            note.style.color = "#64748b";
-            note.style.marginTop = "12px";
-
-            results.appendChild(note);
-
+        if (!transferResponse.ok) {
+            throw new Error(
+                transferData.error ||
+                "Metro interchange search failed."
+            );
         }
 
-        // Automatically select the first available journey.
-        metroCards[0].click();
+        const transferJourneys = transferData.journeys || [];
+
+        if (transferJourneys.length > 0) {
+            displayMetroJourneys(
+                transferJourneys,
+                true,
+                transferData.data_note || ""
+            );
+            return;
+        }
+
+        showMessage(
+            "No Bus + Metro connection or Metro journey was found for these locations."
+        );
+        hideMap();
 
     } catch (error) {
 
         hideMap();
 
-        showMessage("Metro search error: " + error.message);
+        showMessage(
+            "Metro search error: " + error.message
+        );
 
-        console.error("Metro journey search error:", error);
+        console.error(
+            "Metro journey search error:",
+            error
+        );
 
     } finally {
 
@@ -977,8 +2079,10 @@ async function searchMetro(start, destination) {
     }
 
 }
+
+
 // ==========================================
-// 15. SEARCH ROAD ROUTES
+// 20. SEARCH ROAD ROUTES
 // ==========================================
 
 async function searchRoadRoutes(start, destination) {
@@ -1128,7 +2232,8 @@ async function searchRoadRoutes(start, destination) {
             const durationBox = document.createElement("div");
 
             const durationValue = document.createElement("h2");
-            durationValue.textContent = route.duration_minutes + " min";
+            durationValue.textContent =
+                formatDuration(route.duration_minutes);
 
             const durationLabel = document.createElement("p");
             durationLabel.textContent = "Estimated time";
@@ -1148,7 +2253,6 @@ async function searchRoadRoutes(start, destination) {
 
             routeCards.push(card);
 
-            // Draw route on the map.
             const routeLayer = L.geoJSON(route.geometry, {
 
                 style: {
@@ -1162,7 +2266,6 @@ async function searchRoadRoutes(start, destination) {
             routeLayers.push(routeLayer);
             routeGeoLayers.push(routeLayer);
 
-            // Select route when card is clicked.
             card.addEventListener("click", function () {
 
                 routeCards.forEach((otherCard, cardIndex) => {
@@ -1203,12 +2306,13 @@ async function searchRoadRoutes(start, destination) {
 
         });
 
-        // Add starting point and destination markers.
+        // Add starting point marker.
         const startMarker = L.marker([
             data.start.latitude,
             data.start.longitude
         ]).bindPopup("Starting Point: " + start);
 
+        // Add destination marker.
         const destinationMarker = L.marker([
             data.destination.latitude,
             data.destination.longitude
@@ -1219,7 +2323,7 @@ async function searchRoadRoutes(start, destination) {
 
         markers.push(startMarker, destinationMarker);
 
-        // Automatically select the first route.
+        // Automatically select first route.
         if (routeCards.length > 0) {
             routeCards[0].click();
         }
@@ -1256,7 +2360,7 @@ async function searchRoadRoutes(start, destination) {
 
 
 // ==========================================
-// 16. MAIN SEARCH BUTTON
+// 21. MAIN SEARCH BUTTON
 // ==========================================
 
 searchButton.addEventListener("click", async function () {
@@ -1278,7 +2382,6 @@ searchButton.addEventListener("click", async function () {
 
     }
 
-    // Hide the previous map before a new search.
     hideMap();
     clearOldRoutes();
 
@@ -1291,13 +2394,19 @@ searchButton.addEventListener("click", async function () {
 
     }
 
-    // Other transport modes not connected yet.
+    // Bus search.
+    if (selectedMode === "bus") {
+
+        await searchBus(start, destination);
+
+        return;
+
+    }
+
+    // Other transport modes.
     if (!roadModes.includes(selectedMode)) {
 
         const messages = {
-
-            bus:
-                "Bus journey planning is not connected yet. We need to validate the bus timetable and build the complete bus journey planner.",
 
             bus_metro:
                 "Combined Bus + Metro journey planning is not connected yet. We need to build the transfer and connection logic.",
@@ -1316,7 +2425,6 @@ searchButton.addEventListener("click", async function () {
 
     }
 
-    // Road route search.
     await searchRoadRoutes(start, destination);
 
 });
