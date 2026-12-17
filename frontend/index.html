@@ -1,162 +1,695 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#070817">
+
     <title>Smart Route Planner | Hyderabad</title>
 
+    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
+    <!-- Existing CSS -->
     <link rel="stylesheet" href="style.css">
+
+    <!-- Hyderabad Parallax Glass UI -->
+    <link rel="stylesheet" href="parallax.css">
+
+    <!-- Leaflet Map CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
 </head>
 
 <body>
+
+    <!-- =================================
+         HYDERABAD PARALLAX BACKGROUND
+         Hitech City
+         Cable Bridge
+         Charminar
+    ================================== -->
+
+    <div class="hyderabad-backdrop" aria-hidden="true">
+
+        <div class="city-scene scene-hitech"></div>
+
+        <div class="city-scene scene-bridge"></div>
+
+        <div class="city-scene scene-charminar"></div>
+
+        <div class="scene-shade"></div>
+
+    </div>
+
+
+    <!-- Ambient Neon Effects -->
+
     <div class="ambient ambient-one" aria-hidden="true"></div>
+
     <div class="ambient ambient-two" aria-hidden="true"></div>
+
     <div class="ambient-grid" aria-hidden="true"></div>
 
+
+    <!-- =================================
+         NAVIGATION BAR
+    ================================== -->
+
     <header class="topbar">
-        <a class="brand" href="#" aria-label="Smart Route Planner home">
+
+        <a class="brand" href="#planner" aria-label="Smart Route Planner home">
+
             <span class="brand-mark">⌖</span>
+
             <span class="brand-copy">
+
                 <strong>SMART ROUTE</strong>
-                <small>PLANNER <span>HYDERABAD</span></small>
+
+                <small>
+                    PLANNER
+                    <span>HYDERABAD</span>
+                </small>
+
             </span>
+
         </a>
 
+
         <nav class="top-nav" aria-label="Main navigation">
-            <a class="nav-link active" href="#planner">Planner</a>
-            <a class="nav-link" href="#mapSection">Live Map</a>
-            <a class="nav-link" href="#results">Routes</a>
+
+            <a class="nav-link active" href="#planner">
+                Planner
+            </a>
+
+            <a class="nav-link" href="#mapSection">
+                Live Map
+            </a>
+
+            <a class="nav-link" href="#results">
+                Routes
+            </a>
+
         </nav>
 
-        <div class="live-indicator"><span></span> READY TO EXPLORE</div>
+
+        <div class="live-indicator">
+
+            <span></span>
+
+            READY TO EXPLORE
+
+        </div>
+
     </header>
 
+
+
     <main>
+
+
+        <!-- =================================
+             HERO SECTION
+        ================================== -->
+
         <section class="hero-intro" id="planner">
-            <div class="eyebrow"><span class="eyebrow-line"></span> SMART CITY MOBILITY</div>
-            <h1>Move smarter.<br><span>Reach further.</span></h1>
-            <p class="hero-subtitle">Plan your journey across Hyderabad with road, bus and metro routes in one place.</p>
+
+            <div class="eyebrow">
+
+                <span class="eyebrow-line"></span>
+
+                SMART CITY MOBILITY
+
+            </div>
+
+
+            <h1>
+
+                Move smarter.
+
+                <br>
+
+                <span>Reach further.</span>
+
+            </h1>
+
+
+            <p class="hero-subtitle">
+
+                Plan your journey across Hyderabad with road,
+                bus and metro routes in one place.
+
+            </p>
+
 
             <div class="hero-highlights">
-                <div class="highlight"><span class="highlight-icon">✦</span><span>Smart route planning</span></div>
-                <div class="highlight"><span class="highlight-icon">⌁</span><span>Multi-transport options</span></div>
-                <div class="highlight"><span class="highlight-icon">◎</span><span>Interactive city map</span></div>
+
+                <div class="highlight">
+
+                    <span class="highlight-icon">✦</span>
+
+                    <span>Smart route planning</span>
+
+                </div>
+
+
+                <div class="highlight">
+
+                    <span class="highlight-icon">⌁</span>
+
+                    <span>Multi-transport options</span>
+
+                </div>
+
+
+                <div class="highlight">
+
+                    <span class="highlight-icon">◎</span>
+
+                    <span>Interactive city map</span>
+
+                </div>
+
             </div>
+
+
+            <a href="#searchTitle" class="hero-scroll">
+
+                <span>EXPLORE YOUR JOURNEY</span>
+
+                <span class="scroll-arrow">↓</span>
+
+            </a>
+
         </section>
 
-        <section class="search-box glass-panel" aria-labelledby="searchTitle">
+
+
+        <!-- =================================
+             SEARCH PANEL
+        ================================== -->
+
+        <section
+            class="search-box glass-panel"
+            aria-labelledby="searchTitle"
+        >
+
+
             <div class="panel-heading">
+
                 <div>
-                    <div class="section-kicker">YOUR NEXT JOURNEY</div>
-                    <h2 id="searchTitle">Find your route<span class="heading-dot">.</span></h2>
-                    <p>Choose your locations and preferred transport.</p>
+
+                    <div class="section-kicker">
+                        YOUR NEXT JOURNEY
+                    </div>
+
+
+                    <h2 id="searchTitle">
+
+                        Find your route<span class="heading-dot">.</span>
+
+                    </h2>
+
+
+                    <p>
+                        Choose your locations and preferred transport.
+                    </p>
+
                 </div>
-                <div class="heading-orbit" aria-hidden="true"><span>⌖</span></div>
+
+
+                <div class="heading-orbit" aria-hidden="true">
+
+                    <span>⌖</span>
+
+                </div>
+
             </div>
+
+
+
+            <!-- LOCATION INPUTS -->
 
             <div class="location-fields">
-                <div class="location-group">
-                    <label for="start"><span class="field-dot origin-dot"></span> FROM</label>
-                    <input type="text" id="start" placeholder="Enter starting location" autocomplete="off">
-                    <div id="startSuggestions" class="suggestions"></div>
-                </div>
 
-                <div class="field-connector" aria-hidden="true"><span></span></div>
+
+                <!-- START LOCATION -->
 
                 <div class="location-group">
-                    <label for="destination"><span class="field-dot destination-dot"></span> TO</label>
-                    <input type="text" id="destination" placeholder="Enter destination" autocomplete="off">
-                    <div id="destinationSuggestions" class="suggestions"></div>
+
+                    <label for="start">
+
+                        <span class="field-dot origin-dot"></span>
+
+                        FROM
+
+                    </label>
+
+
+                    <input
+                        type="text"
+                        id="start"
+                        placeholder="Enter starting location"
+                        autocomplete="off"
+                    >
+
+
+                    <!-- Starting Location Suggestions -->
+
+                    <div
+                        id="startSuggestions"
+                        class="suggestions"
+                    ></div>
+
                 </div>
+
+
+
+                <div class="field-connector" aria-hidden="true">
+
+                    <span></span>
+
+                </div>
+
+
+
+                <!-- DESTINATION -->
+
+                <div class="location-group">
+
+                    <label for="destination">
+
+                        <span class="field-dot destination-dot"></span>
+
+                        TO
+
+                    </label>
+
+
+                    <input
+                        type="text"
+                        id="destination"
+                        placeholder="Enter destination"
+                        autocomplete="off"
+                    >
+
+
+                    <!-- Destination Suggestions -->
+
+                    <div
+                        id="destinationSuggestions"
+                        class="suggestions"
+                    ></div>
+
+                </div>
+
+
             </div>
-            
+
+
+
+            <!-- CURRENT LOCATION -->
+
             <div class="current-location-box">
-                <button type="button" id="useLocationBtn">
-                    <span>◎</span> Use My Current Location
+
+
+                <button
+                    type="button"
+                    id="useLocationBtn"
+                >
+
+                    <span>◎</span>
+
+                    Use My Current Location
+
                 </button>
+
+
                 <p id="locationStatus">
-                    Allow location access to use your current position as your starting point.
+
+                    Allow location access to use your current
+                    position as your starting point.
+
                 </p>
+
+
             </div>
+
+
+
+            <!-- =================================
+                 TRANSPORT SELECTION
+            ================================== -->
 
             <div id="travel-modes">
+
+
                 <div class="mode-heading">
+
                     <h3>Choose transport</h3>
+
                     <span>SELECT ONE MODE</span>
+
                 </div>
 
-                <button type="button" class="mode-btn active" data-mode="car">
-                    <span class="mode-icon">🚗</span><span>Car</span>
+
+
+                <button
+                    type="button"
+                    class="mode-btn active"
+                    data-mode="car"
+                >
+
+                    <span class="mode-icon">🚗</span>
+
+                    <span>Car</span>
+
                 </button>
-                <button type="button" class="mode-btn" data-mode="motorcycle">
-                    <span class="mode-icon">🏍️</span><span>Motorcycle</span>
+
+
+
+                <button
+                    type="button"
+                    class="mode-btn"
+                    data-mode="motorcycle"
+                >
+
+                    <span class="mode-icon">🏍️</span>
+
+                    <span>Motorcycle</span>
+
                 </button>
-                <button type="button" class="mode-btn" data-mode="cycling">
-                    <span class="mode-icon">🚴</span><span>Bicycle</span>
+
+
+
+                <button
+                    type="button"
+                    class="mode-btn"
+                    data-mode="cycling"
+                >
+
+                    <span class="mode-icon">🚴</span>
+
+                    <span>Bicycle</span>
+
                 </button>
-                <button type="button" class="mode-btn" data-mode="walking">
-                    <span class="mode-icon">🚶</span><span>Walking</span>
+
+
+
+                <button
+                    type="button"
+                    class="mode-btn"
+                    data-mode="walking"
+                >
+
+                    <span class="mode-icon">🚶</span>
+
+                    <span>Walking</span>
+
                 </button>
-                <button type="button" class="mode-btn" data-mode="bus">
-                    <span class="mode-icon">🚌</span><span>Bus</span>
+
+
+
+                <button
+                    type="button"
+                    class="mode-btn"
+                    data-mode="bus"
+                >
+
+                    <span class="mode-icon">🚌</span>
+
+                    <span>Bus</span>
+
                 </button>
-                <button type="button" class="mode-btn" data-mode="metro">
-                    <span class="mode-icon">🚇</span><span>Metro</span>
+
+
+
+                <button
+                    type="button"
+                    class="mode-btn"
+                    data-mode="metro"
+                >
+
+                    <span class="mode-icon">🚇</span>
+
+                    <span>Metro</span>
+
                 </button>
+
+
             </div>
 
-            <button type="button" id="searchBtn">
-                <span class="search-btn-content"><span class="search-symbol">⌕</span> Search routes <span class="button-arrow">→</span></span>
-                <span class="button-shine" aria-hidden="true"></span>
+
+
+            <!-- =================================
+                 SEARCH BUTTON
+            ================================== -->
+
+            <button
+                type="button"
+                id="searchBtn"
+                aria-live="polite"
+                aria-busy="false"
+            >
+
+                <span class="search-btn-content">
+
+                    <span class="search-symbol">⌕</span>
+
+                    Search routes
+
+                    <span class="button-arrow">→</span>
+
+                </span>
+
+
+                <span
+                    class="button-shine"
+                    aria-hidden="true"
+                ></span>
+
             </button>
 
-            <p class="search-note"><span class="secure-dot"></span> Route options are based on available map and transit data.</p>
+
+
+            <p class="search-note">
+
+                <span class="secure-dot"></span>
+
+                Route options are based on available map
+                and transit data.
+
+            </p>
+
+
         </section>
 
-        <!-- MAP IS HIDDEN UNTIL A ROUTE IS FOUND -->
-        <section class="map-section glass-panel" id="mapSection" hidden>
+
+
+        <!-- =================================
+             LIVE MAP SECTION
+        ================================== -->
+
+        <section
+            class="map-section glass-panel"
+            id="mapSection"
+            hidden
+        >
+
+
             <div class="content-section-heading">
+
                 <div>
-                    <div class="section-kicker">LIVE ROUTE VIEW</div>
-                    <h2>Journey map<span class="heading-dot">.</span></h2>
+
+                    <div class="section-kicker">
+                        LIVE ROUTE VIEW
+                    </div>
+
+
+                    <h2>
+
+                        Journey map<span class="heading-dot">.</span>
+
+                    </h2>
+
                 </div>
-                <span class="map-live-pill"><span></span> MAP VIEW</span>
+
+
+
+                <span class="map-live-pill">
+
+                    <span></span>
+
+                    MAP VIEW
+
+                </span>
+
+
             </div>
+
+
+
+            <!-- LEAFLET MAP -->
+
             <div class="map-frame">
+
                 <div id="map"></div>
+
             </div>
+
+
         </section>
 
-        <section id="results" class="results-section glass-panel">
+
+
+        <!-- =================================
+             ROUTE RESULTS
+        ================================== -->
+
+        <section
+            id="results"
+            class="results-section glass-panel"
+        >
+
+
             <div class="content-section-heading">
+
+
                 <div>
-                    <div class="section-kicker">YOUR OPTIONS</div>
-                    <h2>Route results<span class="heading-dot">.</span></h2>
+
+                    <div class="section-kicker">
+                        YOUR OPTIONS
+                    </div>
+
+
+                    <h2>
+
+                        Route results<span class="heading-dot">.</span>
+
+                    </h2>
+
                 </div>
-                <div class="results-sparkle" aria-hidden="true">✧</div>
+
+
+
+                <div
+                    class="results-sparkle"
+                    aria-hidden="true"
+                >
+
+                    ✧
+
+                </div>
+
+
             </div>
+
+
+
+            <!-- EMPTY STATE -->
+
             <div class="empty-state">
-                <div class="empty-route-icon"><span>⌁</span></div>
+
+
+                <div class="empty-route-icon">
+
+                    <span>⌁</span>
+
+                </div>
+
+
+
                 <h3>Your journey starts here</h3>
-                <p>Enter your starting point and destination, choose a transport mode, and search for routes.</p>
-                <div class="empty-route-line"><span></span><i></i><span></span></div>
+
+
+
+                <p>
+
+                    Enter your starting point and destination,
+                    choose a transport mode, and search for routes.
+
+                </p>
+
+
+
+                <div class="empty-route-line">
+
+                    <span></span>
+
+                    <i></i>
+
+                    <span></span>
+
+                </div>
+
+
             </div>
+
+
         </section>
+
+
+
+        <!-- =================================
+             FOOTER
+        ================================== -->
 
         <footer class="page-footer">
-            <span>SMART ROUTE PLANNER</span>
-            <span>MADE FOR SMARTER CITY TRAVEL <b>✦</b></span>
+
+
+            <span>
+
+                SMART ROUTE PLANNER
+
+            </span>
+
+
+
+            <span>
+
+                MADE FOR SMARTER CITY TRAVEL
+
+                <b>✦</b>
+
+            </span>
+
+
         </footer>
+
+
     </main>
 
+
+
+    <!-- =================================
+         JAVASCRIPT FILES
+    ================================== -->
+
+    <!-- Existing Configuration -->
+
     <script src="config.js"></script>
+
+
+    <!-- Leaflet Map Library -->
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+
+    <!-- Existing Route Planner Logic -->
+
     <script src="script.js"></script>
+
+
+    <!-- Hyderabad Parallax Scroll Animation -->
+
+    <script src="parallax.js"></script>
+
+
 </body>
+
 </html>

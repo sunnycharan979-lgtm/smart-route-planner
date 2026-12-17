@@ -1,0 +1,633 @@
+
+/* ==================================================
+   SMART ROUTE PLANNER
+   HYDERABAD NIGHT PARALLAX THEME
+   CLEAN COMPLETE STYLESHEET
+================================================== */
+
+:root {
+    --neon-cyan: #35d9ff;
+    --neon-purple: #a66cff;
+    --neon-pink: #ff5fcf;
+    --text-white: #ffffff;
+}
+
+/* ==================================================
+   GLOBAL
+================================================== */
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    background: #050816;
+    color: var(--text-white);
+    isolation: isolate;
+}
+
+/* ==================================================
+   HYDERABAD PARALLAX BACKGROUND
+================================================== */
+
+.hyderabad-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: #050816;
+}
+
+.city-scene {
+    position: absolute;
+    inset: -3%;
+
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+
+    opacity: 0;
+    transform: scale(1.08);
+
+    transition:
+        opacity 1.3s ease,
+        transform 2s ease;
+
+    will-change: opacity, transform;
+}
+
+/* Hitech City */
+
+.scene-hitech {
+    opacity: 1;
+
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Hyderabad_Hi-Tech_City_Skyline_at_Night_%E2%80%93_India%27s_Emerging_Silicon_Valley_%282025%29.jpg"
+    );
+}
+
+/* Durgam Cheruvu Cable Bridge */
+
+.scene-bridge {
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Durgam_Cheruvu_Bridge_at_night.png"
+    );
+}
+
+/* Charminar */
+
+.scene-charminar {
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Charminar_Hyderabad_at_night.jpg"
+    );
+}
+
+/* Light cinematic overlay: keep the photos visible */
+
+.scene-shade {
+    position: absolute;
+    inset: 0;
+
+    background:
+        linear-gradient(
+            180deg,
+            rgba(3, 7, 22, 0.20),
+            rgba(4, 8, 24, 0.24) 50%,
+            rgba(4, 7, 20, 0.48)
+        ),
+        linear-gradient(
+            90deg,
+            rgba(3, 7, 20, 0.12),
+            transparent 50%,
+            rgba(3, 7, 20, 0.12)
+        );
+}
+
+/* ==================================================
+   PAGE LAYERING
+================================================== */
+
+.topbar {
+    position: relative;
+    z-index: 30;
+
+    background: rgba(5, 9, 28, 0.25);
+
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    border-bottom-color: rgba(165, 210, 255, 0.18);
+}
+
+main {
+    position: relative;
+    z-index: 1;
+}
+
+.ambient,
+.ambient-grid {
+    pointer-events: none;
+}
+
+/* ==================================================
+   HERO SECTION
+================================================== */
+
+.hero-intro {
+    min-height: 65vh;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    padding-top: 100px;
+    padding-bottom: 100px;
+
+    text-shadow: 0 3px 18px rgba(0, 0, 0, 0.85);
+}
+
+.hero-intro h1 {
+    text-shadow: 0 5px 25px rgba(0, 0, 0, 0.8);
+}
+
+.hero-subtitle,
+.hero-highlights .highlight {
+    color: #f0f5ff;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+/* ==================================================
+   SEARCH AREA — NO LARGE OUTER GLASS BOX
+================================================== */
+
+/* Remove the large rectangle around the entire search form */
+
+.search-box,
+.search-box.glass-panel {
+    position: relative;
+    z-index: 2;
+
+    max-width: 900px;
+    padding: clamp(22px, 4vw, 36px);
+
+    background: transparent !important;
+
+    border: none !important;
+    border-radius: 0 !important;
+
+    box-shadow: none !important;
+
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+
+    overflow: visible !important;
+}
+
+/* Remove the inner location container box too */
+
+.search-box .location-fields {
+    position: relative;
+    z-index: 100;
+
+    background: transparent !important;
+
+    border: none !important;
+    border-radius: 0 !important;
+
+    box-shadow: none !important;
+
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+
+    overflow: visible !important;
+}
+
+/* ==================================================
+   SEARCH TEXT
+================================================== */
+
+.search-box h2,
+.search-box h3,
+.search-box p,
+.search-box label,
+.search-box .section-kicker,
+.search-box .mode-heading {
+    color: #ffffff;
+
+    text-shadow:
+        0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* ==================================================
+   LOCATION INPUTS
+================================================== */
+
+.location-group {
+    position: relative;
+    z-index: 101;
+
+    overflow: visible !important;
+}
+
+.location-group:focus-within {
+    z-index: 999;
+}
+
+.location-group input {
+    width: 100%;
+
+    color: #ffffff !important;
+
+    background: rgba(8, 15, 30, 0.20) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.30) !important;
+
+    border-radius: 12px;
+
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+.location-group input::placeholder {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.location-group input:focus {
+    background: rgba(8, 15, 30, 0.30) !important;
+
+    border-color: var(--neon-cyan) !important;
+
+    box-shadow:
+        0 0 18px rgba(53, 217, 255, 0.16);
+}
+
+/* ==================================================
+   AUTOCOMPLETE SUGGESTIONS
+================================================== */
+
+/* Keep the location fields above transport controls */
+
+.search-box .location-fields {
+    z-index: 100;
+}
+
+.search-box .location-group {
+    z-index: 101;
+}
+
+.search-box .location-group:focus-within {
+    z-index: 9999;
+}
+
+/* Dropdown glass panel */
+
+.search-box .suggestions {
+    position: absolute !important;
+
+    top: calc(100% + 7px) !important;
+    left: 0 !important;
+    right: 0 !important;
+
+    z-index: 99999 !important;
+
+    max-height: 280px;
+    overflow-y: auto !important;
+
+    padding: 10px;
+
+    margin-top: 0 !important;
+
+    background: rgba(12, 20, 36, 0.58) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+
+    border-radius: 16px;
+
+    box-shadow:
+        0 18px 45px rgba(0, 0, 0, 0.35),
+        0 0 20px rgba(53, 217, 255, 0.10);
+
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+
+    pointer-events: auto !important;
+}
+
+.search-box .suggestions:empty {
+    display: none !important;
+}
+
+/* Suggestion items */
+
+.search-box .suggestions > *,
+.search-box .suggestion-option {
+    position: relative;
+
+    z-index: 100000;
+
+    padding: 11px;
+
+    margin-bottom: 6px;
+
+    color: #ffffff !important;
+
+    background: rgba(255, 255, 255, 0.07) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+
+    border-radius: 10px;
+
+    cursor: pointer;
+
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.search-box .suggestions > *:hover,
+.search-box .suggestion-option:hover {
+    background: rgba(53, 217, 255, 0.17) !important;
+
+    border-color: rgba(53, 217, 255, 0.60) !important;
+}
+
+/* ==================================================
+   CURRENT LOCATION
+================================================== */
+
+.current-location-box {
+    position: relative;
+    z-index: 2;
+
+    background: transparent !important;
+}
+
+#useLocationBtn {
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+}
+
+/* ==================================================
+   TRANSPORT BUTTONS
+================================================== */
+
+#travel-modes {
+    position: relative;
+    z-index: 2;
+}
+
+#travel-modes .mode-btn {
+    background: rgba(12, 20, 38, 0.38) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+
+    transition:
+        transform 0.25s ease,
+        background 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+}
+
+#travel-modes .mode-btn:hover {
+    transform: translateY(-3px);
+
+    border-color: var(--neon-cyan) !important;
+}
+
+#travel-modes .mode-btn.active {
+    background: rgba(53, 217, 255, 0.14) !important;
+
+    border: 1px solid rgba(53, 217, 255, 0.85) !important;
+
+    box-shadow:
+        0 0 18px rgba(53, 217, 255, 0.20),
+        inset 0 0 14px rgba(53, 217, 255, 0.08);
+}
+
+/* ==================================================
+   SEARCH BUTTON
+================================================== */
+
+#searchBtn {
+    position: relative;
+    z-index: 2;
+
+    background:
+        linear-gradient(
+            100deg,
+            #087fae,
+            #6944dc 58%,
+            #b34de8
+        ) !important;
+
+    border: 1px solid rgba(133, 229, 255, 0.85);
+
+    box-shadow:
+        0 10px 30px rgba(0, 170, 255, 0.20),
+        0 0 22px rgba(173, 77, 255, 0.14);
+
+    transition:
+        transform 0.25s ease,
+        box-shadow 0.25s ease;
+}
+
+#searchBtn:hover {
+    transform: translateY(-2px);
+
+    box-shadow:
+        0 12px 35px rgba(0, 170, 255, 0.30);
+}
+
+.search-note {
+    position: relative;
+    z-index: 2;
+}
+
+/* ==================================================
+   MAP AND ROUTE RESULTS — KEEP GLASS PANELS
+================================================== */
+
+.map-section.glass-panel,
+.results-section.glass-panel {
+    position: relative;
+    z-index: 2;
+
+    background: rgba(12, 20, 38, 0.30) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+
+    border-radius: 22px;
+
+    box-shadow:
+        0 15px 45px rgba(0, 0, 0, 0.20),
+        inset 0 1px 1px rgba(255, 255, 255, 0.13) !important;
+
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.empty-state {
+    background: rgba(8, 15, 30, 0.18);
+
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+}
+
+/* Route cards */
+
+.route-card,
+.bus-journey-card,
+.metro-journey-card {
+    background: rgba(12, 20, 38, 0.28) !important;
+
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+/* ==================================================
+   FOOTER
+================================================== */
+
+.page-footer {
+    position: relative;
+    z-index: 1;
+
+    color: #ffffff;
+
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* ==================================================
+   SMOOTH ANIMATIONS
+================================================== */
+
+.search-box,
+.map-section,
+.results-section {
+    animation: glassArrive 0.8s ease both;
+}
+
+@keyframes glassArrive {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==================================================
+   MOBILE RESPONSIVENESS
+================================================== */
+
+@media (max-width: 700px) {
+
+    .hero-intro {
+        min-height: 48vh;
+
+        padding-top: 70px;
+        padding-bottom: 60px;
+    }
+
+    .search-box {
+        padding: 20px 14px;
+    }
+
+    .search-box .suggestions {
+        max-height: 220px;
+    }
+
+    .map-section.glass-panel,
+    .results-section.glass-panel {
+        backdrop-filter: blur(9px);
+        -webkit-backdrop-filter: blur(9px);
+    }
+}
+
+/* ==================================================
+   REDUCED MOTION
+================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ==========================================
+   REMOVE MAP AND BUS + METRO OUTER BOXES
+========================================== */
+
+/* Remove outer map panel */
+.map-section.glass-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+}
+
+/* Keep the actual map visible */
+.map-frame {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Remove outer route results panel */
+.results-section.glass-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+}
+
+/* Remove decorative background from journey cards */
+.route-card,
+.bus-journey-card,
+.metro-journey-card,
+.bus-metro-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Remove backgrounds from nested journey information */
+.results-section .route-card,
+.results-section .bus-metro-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Keep journey text readable */
+.results-section h2,
+.results-section h3,
+.results-section p,
+.results-section strong,
+.results-section span {
+    color: #ffffff;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}

@@ -89,7 +89,7 @@ const map = L.map("map").setView([17.3850, 78.4867], 12);
 const cartoApiKey = window.CARTO_BASEMAPS_KEY || "";
 
 L.tileLayer(
-    `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoApiKey)}`,
+    `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoApiKey)}`,
     {
         attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
         maxZoom: 19
@@ -1237,6 +1237,8 @@ function createBusTransferCard(journey) {
 async function searchBus(start, destination) {
 
     searchButton.disabled = true;
+    searchButton.classList.add("is-searching");
+    searchButton.setAttribute("aria-busy", "true");
     searchButton.textContent = "Finding Bus Routes...";
 
     clearOldRoutes();
@@ -1470,6 +1472,8 @@ async function searchBus(start, destination) {
     } finally {
 
         searchButton.disabled = false;
+        searchButton.classList.remove("is-searching");
+        searchButton.removeAttribute("aria-busy");
         searchButton.textContent = "Search Routes";
 
     }
@@ -1688,6 +1692,8 @@ async function resolveNearestMetroStation(placeName) {
 async function searchMetro(start, destination) {
 
     searchButton.disabled = true;
+    searchButton.classList.add("is-searching");
+    searchButton.setAttribute("aria-busy", "true");
     searchButton.textContent = "Finding Metro Journeys...";
 
     clearOldRoutes();
@@ -2074,6 +2080,8 @@ async function searchMetro(start, destination) {
     } finally {
 
         searchButton.disabled = false;
+        searchButton.classList.remove("is-searching");
+        searchButton.removeAttribute("aria-busy");
         searchButton.textContent = "Search Routes";
 
     }
@@ -2088,6 +2096,8 @@ async function searchMetro(start, destination) {
 async function searchRoadRoutes(start, destination) {
 
     searchButton.disabled = true;
+    searchButton.classList.add("is-searching");
+    searchButton.setAttribute("aria-busy", "true");
     searchButton.textContent = "Finding Routes...";
 
     clearOldRoutes();
@@ -2352,6 +2362,8 @@ async function searchRoadRoutes(start, destination) {
     } finally {
 
         searchButton.disabled = false;
+        searchButton.classList.remove("is-searching");
+        searchButton.removeAttribute("aria-busy");
         searchButton.textContent = "Search Routes";
 
     }
@@ -2364,6 +2376,9 @@ async function searchRoadRoutes(start, destination) {
 // ==========================================
 
 searchButton.addEventListener("click", async function () {
+
+    startSuggestions.replaceChildren();
+    destinationSuggestions.replaceChildren();
 
     const start = startInput.value.trim();
     const destination = destinationInput.value.trim();

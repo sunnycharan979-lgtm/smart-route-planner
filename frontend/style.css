@@ -573,3 +573,181 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none !important;
     font-size: 12px;
     line-height: 1.5;
 }
+
+
+/* =========================================================
+   HACKATHON POLISH UPDATE — HERO, AUTOCOMPLETE, MAP, MODES
+   Appended overrides: existing IDs and route-card hooks retained.
+========================================================= */
+
+/* 1) Hero: subtle motion, readable text over the moving city backdrop */
+.hero-intro { position: relative; isolation: isolate; }
+.hero-intro .eyebrow { animation: heroFadeUp .7s .05s both; }
+.hero-intro h1 { animation: heroFadeUp .8s .14s both; text-shadow: 0 8px 34px rgba(0,0,0,.34); }
+.hero-intro .hero-subtitle { animation: heroFadeUp .8s .24s both; color: #e0e5fa; }
+.hero-intro .hero-highlights { animation: heroFadeUp .8s .34s both; }
+.hero-intro .hero-scroll { display: inline-flex; align-items: center; gap: 10px; margin-top: 25px; color: #d9caff; font-size: 10px; font-weight: 800; letter-spacing: .15em; text-decoration: none; transition: color .25s, transform .25s; }
+.hero-intro .hero-scroll:hover { color: var(--cyan); transform: translateY(3px); }
+.hero-intro .scroll-arrow { color: var(--cyan); font-size: 19px; animation: scrollNudge 1.5s ease-in-out infinite; }
+@keyframes heroFadeUp { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scrollNudge { 50% { transform: translateY(5px); } }
+
+/* Keep glass local to the search text/panel, not over the whole page */
+.search-box.glass-panel {
+    background: rgba(10, 14, 34, .34);
+    border: 1px solid rgba(205, 210, 255, .28);
+    box-shadow: 0 18px 55px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10);
+    backdrop-filter: blur(13px) saturate(125%);
+    -webkit-backdrop-filter: blur(13px) saturate(125%);
+}
+
+/* 2) Autocomplete: floating dropdown above transport controls */
+.location-fields, .location-group { overflow: visible !important; }
+.location-fields { z-index: 30; }
+.location-group { z-index: 1; }
+.location-group:focus-within { z-index: 80; }
+.suggestions {
+    position: absolute !important;
+    top: calc(100% + 5px);
+    left: 0;
+    right: 0;
+    z-index: 9999 !important;
+    max-height: min(260px, 42vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 !important;
+    padding: 10px;
+    border: 1px solid rgba(159, 143, 255, .42);
+    border-radius: 13px;
+    background: rgba(8, 12, 31, .78);
+    box-shadow: 0 18px 42px rgba(0,0,0,.38), 0 0 24px rgba(65,190,255,.10);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+.suggestions:empty { display: none !important; }
+.suggestions .suggestion-heading { padding: 3px 7px 6px; color: #c6aaff !important; font-size: 11px; }
+.suggestions .suggestion-option {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid rgba(161,174,255,.16);
+    border-radius: 9px;
+    background: rgba(255,255,255,.075);
+    color: #f4f6ff;
+    cursor: pointer;
+    text-align: left;
+}
+.suggestions .suggestion-option:hover,
+.suggestions .suggestion-option:focus-visible {
+    outline: none;
+    border-color: rgba(53,217,255,.8);
+    background: rgba(53,217,255,.15);
+}
+.suggestions p:not(.suggestion-heading) { padding: 8px; color: #d6def8; }
+#travel-modes, #searchBtn, .search-note { position: relative; z-index: 1; }
+
+/* 4) Map: dark, high-contrast Leaflet canvas */
+.map-section.glass-panel, .results-section.glass-panel {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.map-frame {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+#map {
+    border: 1px solid rgba(72, 213, 255, .34);
+    box-shadow: 0 0 0 1px rgba(153,104,255,.12), 0 15px 45px rgba(0,0,0,.28);
+}
+.leaflet-container { background: #07101f !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    color: #f3f5ff;
+    background: rgba(9,15,35,.95);
+    border: 1px solid rgba(80,205,255,.35);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+.leaflet-popup-content { color: #f3f5ff; }
+.leaflet-tooltip {
+    color: #f5f7ff;
+    background: rgba(8,13,31,.94);
+    border: 1px solid rgba(53,217,255,.45);
+}
+
+/* 5) Transport selection: crisp motion without layout jump */
+#travel-modes .mode-btn {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    transform: translateZ(0);
+}
+#travel-modes .mode-btn::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 0%, rgba(53,217,255,.22), transparent 70%);
+    transition: opacity .25s ease;
+}
+#travel-modes .mode-btn:hover::before,
+#travel-modes .mode-btn.active::before { opacity: 1; }
+#travel-modes .mode-btn.active {
+    transform: translateY(-2px);
+    border-color: rgba(53,217,255,.9);
+    box-shadow: 0 0 0 1px rgba(53,217,255,.18), 0 0 25px rgba(53,217,255,.18), 0 8px 22px rgba(0,0,0,.2);
+}
+#travel-modes .mode-btn.active .mode-icon { animation: modePop .32s ease both; }
+@keyframes modePop { 0% { transform: scale(.82); } 65% { transform: scale(1.18); } 100% { transform: scale(1.08); } }
+#travel-modes .mode-btn:focus-visible, #searchBtn:focus-visible, #useLocationBtn:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 3px;
+}
+
+/* 6) Search progress indicator */
+#searchBtn.is-searching { cursor: progress; filter: saturate(.85); }
+#searchBtn.is-searching .search-btn-content { opacity: .9; }
+#searchBtn.is-searching::after {
+    content: "";
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    width: 17px;
+    height: 17px;
+    margin-top: -9px;
+    border: 2px solid rgba(255,255,255,.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: searchSpin .7s linear infinite;
+}
+@keyframes searchSpin { to { transform: rotate(360deg); } }
+#results > p:first-child {
+    padding: 16px 18px;
+    color: #dce8ff;
+    border-left: 2px solid var(--cyan);
+    border-radius: 0 10px 10px 0;
+    background: rgba(17, 31, 65, .38);
+}
+
+/* Cleaner readable result content over the scenic backdrop */
+.results-section { color: #f5f6ff; }
+.results-section h2, .results-section h3, .results-section p { text-shadow: 0 2px 12px rgba(0,0,0,.48); }
+.route-card {
+    background: rgba(8, 15, 37, .76);
+    border-color: rgba(112, 190, 255, .30);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+@media (max-width: 600px) {
+    .suggestions { max-height: 220px; }
+    .hero-intro .hero-scroll { margin-top: 18px; }
+    #map { height: 360px; min-height: 360px; }
+}
