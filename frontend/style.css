@@ -1,3 +1,82 @@
+/* ==================================================
+   HYDERABAD PARALLAX BACKGROUND
+================================================== */
+
+.hyderabad-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: #050816;
+}
+
+.city-scene {
+    position: absolute;
+    inset: -3%;
+
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+
+    opacity: 0;
+    transform: scale(1.08);
+
+    transition:
+        opacity 1.3s ease,
+        transform 2s ease;
+
+    will-change: opacity, transform;
+}
+
+/* Hitech City */
+
+.scene-hitech {
+    opacity: 1;
+
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Hyderabad_Hi-Tech_City_Skyline_at_Night_%E2%80%93_India%27s_Emerging_Silicon_Valley_%282025%29.jpg"
+    );
+}
+
+/* Durgam Cheruvu Cable Bridge */
+
+.scene-bridge {
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Durgam_Cheruvu_Bridge_at_night.png"
+    );
+}
+
+/* Charminar */
+
+.scene-charminar {
+    background-image: url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/Charminar_Hyderabad_at_night.jpg"
+    );
+}
+
+/* Light cinematic overlay: keep the photos visible */
+
+.scene-shade {
+    position: absolute;
+    inset: 0;
+
+    background:
+        linear-gradient(
+            180deg,
+            rgba(3, 7, 22, 0.20),
+            rgba(4, 8, 24, 0.24) 50%,
+            rgba(4, 7, 20, 0.48)
+        ),
+        linear-gradient(
+            90deg,
+            rgba(3, 7, 20, 0.12),
+            transparent 50%,
+            rgba(3, 7, 20, 0.12)
+        );
+}
+
+
 /* =========================================================
    SMART ROUTE PLANNER — DARK NEON / PURPLE + CYAN
    Keeps the existing JavaScript hooks and IDs intact.
@@ -750,4 +829,138 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none !important;
     .suggestions { max-height: 220px; }
     .hero-intro .hero-scroll { margin-top: 18px; }
     #map { height: 360px; min-height: 360px; }
+}
+
+
+/* =========================================
+   LIVE NAVIGATION + SUBTLE MAP ATTRIBUTION
+========================================= */
+.leaflet-control-attribution {
+    background: rgba(7, 8, 23, 0.48) !important;
+    color: rgba(220, 225, 245, 0.72) !important;
+    font-size: 9px !important;
+    line-height: 1.4 !important;
+    padding: 3px 7px !important;
+    border-radius: 6px 0 0 0 !important;
+    backdrop-filter: blur(7px);
+}
+.leaflet-control-attribution a { color: #75dfff !important; }
+.navigation-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    flex-wrap: wrap; margin: 14px 0 16px; padding: 13px 15px;
+    border: 1px solid rgba(53, 217, 255, .22); border-radius: 14px;
+    background: rgba(7, 12, 32, .62); backdrop-filter: blur(10px);
+}
+.navigation-status { color: #c7d5ee; font-size: 12px; flex: 1 1 240px; }
+.navigation-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+.navigation-actions button { border: 0; border-radius: 9px; padding: 10px 14px; font-size: 11px; font-weight: 800; }
+.navigation-start-btn { color: #04111b; background: linear-gradient(100deg, #35d9ff, #78f0d2); box-shadow: 0 0 18px rgba(53,217,255,.2); }
+.navigation-stop-btn { color: #ffdce5; background: rgba(190, 35, 83, .22); border: 1px solid rgba(255, 99, 140, .3) !important; }
+.navigation-actions button:disabled { opacity: .42; cursor: not-allowed; }
+.live-user-location-icon { background: transparent; border: 0; }
+.live-user-location-dot { position: absolute; left: 8px; top: 8px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #168cff; box-shadow: 0 0 0 3px rgba(22,140,255,.25), 0 0 16px #168cff; }
+.live-user-location-pulse { position: absolute; left: 1px; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: rgba(22,140,255,.22); animation: liveLocationPulse 1.7s ease-out infinite; }
+@keyframes liveLocationPulse { 0% { transform: scale(.55); opacity: .9; } 100% { transform: scale(1.45); opacity: 0; } }
+.navigation-toast {
+    position: fixed; z-index: 99999; left: 50%; bottom: 24px; transform: translate(-50%, 18px);
+    width: min(520px, calc(100% - 28px)); padding: 15px 18px; border-radius: 14px;
+    color: #f5f7ff; background: rgba(9, 15, 38, .96); border: 1px solid rgba(53,217,255,.48);
+    box-shadow: 0 14px 50px rgba(0,0,0,.42), 0 0 25px rgba(53,217,255,.12);
+    opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+}
+.navigation-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.navigation-toast strong, .navigation-toast span { display: block; }
+.navigation-toast strong { color: #63e3ff; font-size: 13px; margin-bottom: 4px; }
+.navigation-toast span { color: #dce5f7; font-size: 12px; line-height: 1.5; }
+@media (max-width: 600px) { .navigation-controls { align-items: stretch; } .navigation-actions { width: 100%; } .navigation-actions button { flex: 1; } }
+
+
+/* ==========================================
+   HACKATHON INNOVATION FEATURES
+========================================== */
+.innovation-features {
+    position: relative;
+    z-index: 2;
+    width: min(1100px, calc(100% - 36px));
+    margin: 50px auto 70px;
+    color: #fff;
+}
+.innovation-heading { margin-bottom: 22px; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
+.innovation-heading h2 { margin: 8px 0; }
+.innovation-heading p, .feature-hint { color: rgba(240,245,255,.78); font-size: .9rem; line-height: 1.5; }
+.innovation-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+.innovation-card {
+    min-width: 0; padding: 20px; border-radius: 18px;
+    background: rgba(7,13,30,.58); border: 1px solid rgba(130,210,255,.24);
+    box-shadow: 0 12px 32px rgba(0,0,0,.2);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.innovation-card h3 { margin: 0 0 8px; color: #fff; }
+.feature-form { display: flex; gap: 8px; margin: 12px 0; }
+.feature-form-stack { flex-direction: column; }
+.feature-form input, .feature-form select {
+    min-width: 0; width: 100%; padding: 11px 12px; border-radius: 10px;
+    color: #fff; background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.2);
+}
+.feature-form select option { color: #111; }
+.feature-form button, .feature-action {
+    border: 1px solid rgba(53,217,255,.55); border-radius: 10px;
+    padding: 10px 14px; color: #fff; cursor: pointer;
+    background: linear-gradient(100deg,rgba(8,127,174,.9),rgba(105,68,220,.9));
+}
+.feature-form button:disabled, .feature-action:disabled { opacity: .45; cursor: not-allowed; }
+.assistant-messages, .community-feed {
+    max-height: 170px; overflow: auto; padding: 10px; border-radius: 10px;
+    background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.1);
+}
+.assistant-messages p, .community-feed p { font-size: .85rem; line-height: 1.45; margin: 6px 0; overflow-wrap: anywhere; }
+.assistant-user { color: #8be9ff; text-align: right; }
+.assistant-reply { color: #fff; }
+.feature-button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.feature-action.secondary { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); }
+
+@media (max-width: 700px) {
+  .innovation-grid { grid-template-columns: 1fr; }
+  .innovation-card { padding: 17px; }
+  .feature-form { flex-direction: column; }
+}
+
+
+/* Restore the previously approved transparent search layout */
+.search-box.glass-panel {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.search-box .location-fields { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.search-box h1, .search-box h2, .search-box h3, .search-box p, .search-box label, .search-box .section-kicker { color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.75); }
+
+/* Two retained innovation tools: assistant + offline pass */
+.innovation-grid-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+}
+.innovation-grid-two .innovation-card {
+    min-height: 270px;
+}
+.offline-pass-details {
+    margin-top: 12px;
+    padding: 11px 13px;
+    min-height: 18px;
+    border: 1px solid rgba(53,217,255,.18);
+    border-radius: 10px;
+    background: rgba(0,0,0,.20);
+    color: rgba(235,247,255,.92);
+    font-size: .88rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.assistant-messages {
+    min-height: 120px;
+}
+@media (max-width: 700px) {
+    .innovation-grid-two { grid-template-columns: 1fr; }
 }

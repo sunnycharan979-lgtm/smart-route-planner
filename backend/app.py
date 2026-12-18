@@ -2874,6 +2874,101 @@ def transit_departures_api():
 # 11. RUN FLASK SERVER
 # ==========================================
 
+
+
+# ==========================================
+# COMMUNITY REPORTS (HACKATHON DEMO)
+# ==========================================
+
+COMMUNITY_DB_PATH = os.path.join(os.path.dirname(__file__), "community_reports.db")
+
+def init_community_db():
+    with sqlite3.connect(COMMUNITY_DB_PATH) as connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS community_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                stop_name TEXT NOT NULL,
+                report_type TEXT NOT NULL,
+                details TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+        """)
+        connection.commit()
+
+init_community_db()
+
+@app.route("/api/community/reports", methods=["GET", "POST"])
+def community_reports_api():
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        stop_name = str(data.get("stop_name", "")).strip()[:120]
+        report_type = str(data.get("report_type", "")).strip().lower()
+        details = str(data.get("details", "")).strip()[:240]
+        allowed_types = {"crowded", "delayed", "arrived", "service_issue"}
+        if not stop_name or report_type not in allowed_types:
+            return jsonify({"error": "Provide a stop name and a valid update type."}), 400
+        created_at = datetime.utcnow().replace(microsecond=0).isoformat()
+        with sqlite3.connect(COMMUNITY_DB_PATH) as connection:
+            cursor = connection.execute(
+                "INSERT INTO community_reports (stop_name, report_type, details, created_at) VALUES (?, ?, ?, ?)",
+                (stop_name, report_type, details, created_at)
+            )
+            report_id = cursor.lastrowid
+            connection.commit()
+        return jsonify({
+            "message": "Community update received.",
+            "report": {"id": report_id, "stop_name": stop_name, "report_type": report_type,
+                       "details": details, "created_at": created_at}
+        }), 201
+
+    with sqlite3.connect(COMMUNITY_DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT id, stop_name, report_type, details, created_at FROM community_reports ORDER BY id DESC LIMIT 30"
+        ).fetchall()
+    return jsonify({"reports": [dict(row) for row in rows]})
+
+
+# ==========================================
+# COORDINATE-BASED DIRECTIONS (LAST MILE)
+# ==========================================
+
+@app.route("/api/directions-coordinates", methods=["POST"])
+def directions_from_coordinates():
+    data = request.get_json(silent=True) or {}
+    start = data.get("start") or {}
+    destination = data.get("destination") or {}
+    mode = str(data.get("mode", "walking")).strip().lower()
+    try:
+        start_location = {
+            "latitude": float(start["latitude"]),
+            "longitude": float(start["longitude"])
+        }
+        destination_location = {
+            "latitude": float(destination["latitude"]),
+            "longitude": float(destination["longitude"])
+        }
+        if not (-90 <= start_location["latitude"] <= 90 and -180 <= start_location["longitude"] <= 180):
+            raise ValueError("Starting coordinates are invalid.")
+        if not (-90 <= destination_location["latitude"] <= 90 and -180 <= destination_location["longitude"] <= 180):
+            raise ValueError("Destination coordinates are invalid.")
+        if mode not in ROUTING_MODES:
+            raise ValueError("Invalid travel mode.")
+        routes = get_road_route(start_location, destination_location, mode)
+        options = [{
+            "route_number": index + 1,
+            "distance_km": round(route["distance"] / 1000, 2),
+            "duration_minutes": round(route["duration"] / 60, 1),
+            "geometry": route["geometry"]
+        } for index, route in enumerate(routes)]
+        return jsonify({"routes": options, "mode": mode})
+    except (KeyError, TypeError, ValueError) as error:
+        return jsonify({"error": str(error) or "Invalid coordinates."}), 400
+    except (requests.RequestException, RuntimeError) as error:
+        app.logger.exception("Coordinate directions failed")
+        return jsonify({"error": f"Walking route service error: {error}"}), 502
+
+
 if __name__ == "__main__":
 
     app.run(
